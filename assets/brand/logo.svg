@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Sonara logo">
+  <title>Sonara</title>
+  <circle cx="256" cy="256" r="196" fill="#17171F" stroke="#2A2A38" stroke-width="6"/>
+  <rect x="130" y="146" width="36" height="220" rx="18" fill="#8B6CFF"/>
+  <rect x="184" y="168" width="36" height="176" rx="18" fill="#8B6CFF"/>
+  <rect x="238" y="190" width="36" height="132" rx="18" fill="#8B6CFF"/>
+  <rect x="292" y="212" width="36" height="88" rx="18" fill="#8B6CFF"/>
+  <rect x="346" y="234" width="36" height="44" rx="18" fill="#FF6B6B"/>
+</svg>

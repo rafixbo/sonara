@@ -1,0 +1,256 @@
+/// Search across online sources and the local library in one box,
+/// with debouncing so typing never spams the network (battery).
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../core/library.dart';
+import '../core/models.dart';
+import '../core/online.dart';
+import '../state/library_service.dart';
+import 'app_scope.dart';
+import 'home_screen.dart';
+import 'widgets.dart';
+
+class SearchScreen extends StatefulWidget {
+  const SearchScreen({super.key, required this.scope});
+
+  final AppScope scope;
+
+  @override
+  State<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends State<SearchScreen> {
+  final TextEditingController _controller = TextEditingController();
+  Timer? _debounce;
+  String _query = '';
+  bool _loading = false;
+  String? _audiusError;
+  String? _archiveError;
+  List<Track> _audius = const [];
+  List<ArchiveItem> _archive = const [];
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 450), () {
+      final query = value.trim();
+      setState(() => _query = query);
+      if (query.length >= 2) _search(query);
+    });
+  }
+
+  Future<void> _search(String query) async {
+    setState(() {
+      _loading = true;
+      _audiusError = null;
+      _archiveError = null;
+    });
+    final audiusFuture = widget.scope.audius
+        .search(query)
+        .then((value) => _audius = value)
+        .catchError((Object error) {
+      _audiusError = '$error';
+      _audius = const [];
+      return const <Track>[];
+    });
+    final archiveFuture = widget.scope.archive
+        .search(query)
+        .then((value) => _archive = value)
+        .catchError((Object error) {
+      _archiveError = '$error';
+      _archive = const [];
+      return const <ArchiveItem>[];
+    });
+    await Future.wait([audiusFuture, archiveFuture]);
+    if (mounted && _query == query) {
+      setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = widget.scope;
+    final localMatches = _query.isEmpty
+        ? const <Track>[]
+        : searchTracks(
+            [...scope.store.library.localTracks, ...demoTracks()],
+            _query,
+          );
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 30),
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
+          child: Text(
+            'Search',
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -0.6,
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 6),
+          child: TextField(
+            controller: _controller,
+            onChanged: _onChanged,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (value) {
+              final query = value.trim();
+              setState(() => _query = query);
+              if (query.length >= 2) _search(query);
+            },
+            decoration: InputDecoration(
+              hintText: 'Songs, artists, albums...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _controller.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () {
+                        _controller.clear();
+                        setState(() {
+                          _query = '';
+                          _audius = const [];
+                          _archive = const [];
+                        });
+                      },
+                    ),
+            ),
+          ),
+        ),
+        if (_query.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 30),
+            child: EmptyState(
+              icon: Icons.search_rounded,
+              title: 'Find your next song',
+              message:
+                  'Search Audius and the Internet Archive online, plus '
+                  'your own MP3 library — all from one box.',
+            ),
+          )
+        else if (_loading)
+          const Padding(
+            padding: EdgeInsets.only(top: 16),
+            child: SkeletonRows(count: 7),
+          )
+        else ...[
+          if (localMatches.isNotEmpty) ...[
+            const SectionHeader(title: 'In your library'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Column(
+                children: [
+                  for (var i = 0; i < localMatches.length; i++)
+                    TrackTile(
+                      track: localMatches[i],
+                      isCurrent:
+                          scope.player.current?.id == localMatches[i].id,
+                      isPlaying: scope.player.playing,
+                      onTap: () =>
+                          scope.playList(context, localMatches, index: i),
+                      onMore: () =>
+                          scope.showTrackActions(context, localMatches[i]),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          const SectionHeader(
+            title: 'Audius',
+            subtitle: 'Online MP3 from independent artists',
+          ),
+          if (_audiusError != null)
+            ErrorState(
+              message: _audiusError!,
+              onRetry: () => _search(_query),
+            )
+          else if (_audius.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+              child: Text('No Audius matches.'),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Column(
+                children: [
+                  for (var i = 0; i < _audius.length; i++)
+                    Entrance(
+                      index: i,
+                      child: TrackTile(
+                        track: _audius[i],
+                        isCurrent: scope.player.current?.id == _audius[i].id,
+                        isPlaying: scope.player.playing,
+                        onTap: () =>
+                            scope.playList(context, _audius, index: i),
+                        onMore: () =>
+                            scope.showTrackActions(context, _audius[i]),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          const SectionHeader(
+            title: 'Internet Archive',
+            subtitle: 'Free MP3 collections',
+          ),
+          if (_archiveError != null)
+            ErrorState(
+              message: _archiveError!,
+              onRetry: () => _search(_query),
+            )
+          else if (_archive.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+              child: Text('No Archive matches.'),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Column(
+                children: [
+                  for (var i = 0; i < _archive.length; i++)
+                    Entrance(
+                      index: i,
+                      child: TrackTile(
+                        track: Track(
+                          id: 'archive-item:${_archive[i].identifier}',
+                          title: _archive[i].title,
+                          artist: _archive[i].creator,
+                          source: TrackSource.online,
+                          uri: '',
+                          artworkUrl: _archive[i].artworkUrl,
+                        ),
+                        showSource: false,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ArchiveItemScreen(
+                              scope: scope,
+                              item: _archive[i],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}

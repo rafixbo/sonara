@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sonara adaptive icon foreground: play-triangle sound bars in a disc,
+     kept inside the 66dp safe zone of the 108dp canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#17171F" android:pathData="M23.00,54.00 a31.00,31.00 0 1 0 62.00,0 a31.00,31.00 0 1 0 -62.00,0 Z"/>
+    <path android:fillColor="#8B6CFF" android:pathData="M34.07,39.45 a2.85,2.85 0 0 1 5.69,0 v29.10 a2.85,2.85 0 0 1 -5.69,0 Z"/>
+    <path android:fillColor="#8B6CFF" android:pathData="M42.61,42.93 a2.85,2.85 0 0 1 5.69,0 v22.14 a2.85,2.85 0 0 1 -5.69,0 Z"/>
+    <path android:fillColor="#8B6CFF" android:pathData="M51.15,46.41 a2.85,2.85 0 0 1 5.69,0 v15.18 a2.85,2.85 0 0 1 -5.69,0 Z"/>
+    <path android:fillColor="#8B6CFF" android:pathData="M59.69,49.89 a2.85,2.85 0 0 1 5.69,0 v8.22 a2.85,2.85 0 0 1 -5.69,0 Z"/>
+    <path android:fillColor="#FF6B6B" android:pathData="M68.23,53.37 a2.85,2.85 0 0 1 5.69,0 v1.27 a2.85,2.85 0 0 1 -5.69,0 Z"/>
+</vector>
