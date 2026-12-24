@@ -257,6 +257,7 @@ class PlayerController extends ChangeNotifier {
         // source keeps downloaded audio on device, so replays,
         // retries and seek-backs do not re-pay the redirect chain
         // or re-download on mobile data.
+        // ignore: experimental_member_use
         return LockCachingAudioSource(
           Uri.parse(playbackUrlFor(track)),
           tag: tag,
