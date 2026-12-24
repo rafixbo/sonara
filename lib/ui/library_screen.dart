@@ -39,7 +39,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         added == 0
             ? 'No new MP3 files added'
             : 'Imported $added MP3 file${added == 1 ? '' : 's'}'
-                '${outcome.skipped > 0 ? ' (${outcome.skipped} skipped)' : ''}',
+                  '${outcome.skipped > 0 ? ' (${outcome.skipped} skipped)' : ''}',
       );
     } on Object catch (error) {
       if (mounted) showSonaraSnack(context, 'Import failed: $error');
@@ -67,9 +67,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     child: Text(
                       'Library',
                       style: TextStyle(
-                        fontSize: 28,
+                        fontSize: 34,
                         fontWeight: FontWeight.w900,
-                        letterSpacing: -0.6,
+                        letterSpacing: -0.8,
                       ),
                     ),
                   ),
@@ -131,20 +131,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   2 => _groups(context, groupByArtist(local), 'Artist'),
                   3 => _playlists(context),
                   4 => _trackColumn(
-                      context,
-                      library.favorites,
-                      emptyTitle: 'No favourites yet',
-                      emptyMessage:
-                          'Tap the heart on any song and it will live here.',
-                    ),
+                    context,
+                    library.favorites,
+                    emptyTitle: 'No favourites yet',
+                    emptyMessage:
+                        'Tap the heart on any song and it will live here.',
+                  ),
                   _ => _trackColumn(
-                      context,
-                      [for (final h in library.history) h.track],
-                      emptyTitle: 'No history yet',
-                      emptyMessage:
-                          'Songs you play will appear here, stored only '
-                          'on this device.',
-                    ),
+                    context,
+                    [for (final h in library.history) h.track],
+                    emptyTitle: 'No history yet',
+                    emptyMessage:
+                        'Songs you play will appear here, stored only '
+                        'on this device.',
+                  ),
                 },
               ),
             ),
@@ -180,8 +180,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 for (var i = 0; i < demoTracks().length; i++)
                   TrackTile(
                     track: demoTracks()[i],
-                    isCurrent:
-                        scope.player.current?.id == demoTracks()[i].id,
+                    isCurrent: scope.player.current?.id == demoTracks()[i].id,
                     isPlaying: scope.player.playing,
                     onTap: () =>
                         scope.playList(context, demoTracks(), index: i),
@@ -407,8 +406,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         playlists[i].name,
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      subtitle:
-                          Text('${playlists[i].tracks.length} tracks'),
+                      subtitle: Text('${playlists[i].tracks.length} tracks'),
                       trailing: PopupMenuButton<String>(
                         onSelected: (value) async {
                           if (value == 'rename') {
@@ -419,8 +417,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                               initial: playlists[i].name,
                             );
                             if (name != null && name.trim().isNotEmpty) {
-                              await scope.store
-                                  .renamePlaylist(playlists[i].id, name);
+                              await scope.store.renamePlaylist(
+                                playlists[i].id,
+                                name,
+                              );
                             }
                           } else if (value == 'delete') {
                             await scope.store.deletePlaylist(playlists[i].id);
@@ -430,14 +430,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           }
                         },
                         itemBuilder: (_) => const [
-                          PopupMenuItem(
-                            value: 'rename',
-                            child: Text('Rename'),
-                          ),
-                          PopupMenuItem(
-                            value: 'delete',
-                            child: Text('Delete'),
-                          ),
+                          PopupMenuItem(value: 'rename', child: Text('Rename')),
+                          PopupMenuItem(value: 'delete', child: Text('Delete')),
                         ],
                       ),
                       onTap: () => Navigator.of(context).push(
@@ -450,10 +444,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             artworkTrack: playlists[i].tracks.isEmpty
                                 ? null
                                 : playlists[i].tracks.first,
-                            emptyMessage:
-                                'Add songs from any track menu.',
-                            onRemove: (track) => scope.store
-                                .removeFromPlaylist(playlists[i].id, track.id),
+                            emptyMessage: 'Add songs from any track menu.',
+                            onRemove: (track) => scope.store.removeFromPlaylist(
+                              playlists[i].id,
+                              track.id,
+                            ),
                           ),
                         ),
                       ),

@@ -59,18 +59,18 @@ class _SearchScreenState extends State<SearchScreen> {
         .search(query)
         .then((value) => _audius = value)
         .catchError((Object error) {
-      _audiusError = '$error';
-      _audius = const [];
-      return const <Track>[];
-    });
+          _audiusError = '$error';
+          _audius = const [];
+          return const <Track>[];
+        });
     final archiveFuture = widget.scope.archive
         .search(query)
         .then((value) => _archive = value)
         .catchError((Object error) {
-      _archiveError = '$error';
-      _archive = const [];
-      return const <ArchiveItem>[];
-    });
+          _archiveError = '$error';
+          _archive = const [];
+          return const <ArchiveItem>[];
+        });
     await Future.wait([audiusFuture, archiveFuture]);
     if (mounted && _query == query) {
       setState(() => _loading = false);
@@ -82,21 +82,31 @@ class _SearchScreenState extends State<SearchScreen> {
     final scope = widget.scope;
     final localMatches = _query.isEmpty
         ? const <Track>[]
-        : searchTracks(
-            [...scope.store.library.localTracks, ...demoTracks()],
-            _query,
-          );
+        : searchTracks([
+            ...scope.store.library.localTracks,
+            ...demoTracks(),
+          ], _query);
     return ListView(
       padding: const EdgeInsets.only(bottom: 30),
       children: [
         const Padding(
-          padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
+          padding: EdgeInsets.fromLTRB(20, 18, 20, 4),
           child: Text(
             'Search',
             style: TextStyle(
-              fontSize: 28,
+              fontSize: 34,
               fontWeight: FontWeight.w900,
-              letterSpacing: -0.6,
+              letterSpacing: -0.8,
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
+          child: Text(
+            'Online MP3 and your library, one box.',
+            style: TextStyle(
+              fontSize: 14,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
         ),
@@ -113,6 +123,28 @@ class _SearchScreenState extends State<SearchScreen> {
             },
             decoration: InputDecoration(
               hintText: 'Songs, artists, albums...',
+              filled: true,
+              fillColor: Theme.of(context).colorScheme.surfaceContainerHigh
+                  .withValues(alpha: 0.75),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.10),
+                ),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.10),
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: BorderSide(
+                  color: Theme.of(context).colorScheme.primary,
+                  width: 1.6,
+                ),
+              ),
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon: _controller.text.isEmpty
                   ? null
@@ -131,9 +163,41 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
         ),
-        if (_query.isEmpty)
+        if (_query.isEmpty) ...[
+          const SectionHeader(
+            title: 'Try these',
+            subtitle: 'Searches that find playable songs',
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Wrap(
+              spacing: 9,
+              runSpacing: 9,
+              children: [
+                for (final suggestion in const [
+                  'Nilche Tara',
+                  'Adho Raat',
+                  'lofi',
+                  'Arnob',
+                  'jazz piano',
+                  'synthwave',
+                  'acoustic cover',
+                  'Rabindra Sangeet',
+                ])
+                  ActionChip(
+                    label: Text(suggestion),
+                    avatar: const Icon(Icons.trending_up_rounded, size: 17),
+                    onPressed: () {
+                      _controller.text = suggestion;
+                      setState(() => _query = suggestion);
+                      _search(suggestion);
+                    },
+                  ),
+              ],
+            ),
+          ),
           const Padding(
-            padding: EdgeInsets.only(top: 30),
+            padding: EdgeInsets.only(top: 26),
             child: EmptyState(
               icon: Icons.search_rounded,
               title: 'Find your next song',
@@ -141,8 +205,8 @@ class _SearchScreenState extends State<SearchScreen> {
                   'Search Audius and the Internet Archive online, plus '
                   'your own MP3 library — all from one box.',
             ),
-          )
-        else if (_loading)
+          ),
+        ] else if (_loading)
           const Padding(
             padding: EdgeInsets.only(top: 16),
             child: SkeletonRows(count: 7),
@@ -157,8 +221,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   for (var i = 0; i < localMatches.length; i++)
                     TrackTile(
                       track: localMatches[i],
-                      isCurrent:
-                          scope.player.current?.id == localMatches[i].id,
+                      isCurrent: scope.player.current?.id == localMatches[i].id,
                       isPlaying: scope.player.playing,
                       onTap: () =>
                           scope.playList(context, localMatches, index: i),
@@ -174,14 +237,15 @@ class _SearchScreenState extends State<SearchScreen> {
             subtitle: 'Online MP3 from independent artists',
           ),
           if (_audiusError != null)
-            ErrorState(
-              message: _audiusError!,
-              onRetry: () => _search(_query),
-            )
+            ErrorState(message: _audiusError!, onRetry: () => _search(_query))
           else if (_audius.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 22, vertical: 8),
-              child: Text('No Audius matches.'),
+              child: Text(
+                'Not in the free online catalogue. Sonara only lists '
+                'songs it can legally stream — try a shorter title or '
+                'a different spelling.',
+              ),
             )
           else
             Padding(
@@ -195,8 +259,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         track: _audius[i],
                         isCurrent: scope.player.current?.id == _audius[i].id,
                         isPlaying: scope.player.playing,
-                        onTap: () =>
-                            scope.playList(context, _audius, index: i),
+                        onTap: () => scope.playList(context, _audius, index: i),
                         onMore: () =>
                             scope.showTrackActions(context, _audius[i]),
                       ),
@@ -209,14 +272,11 @@ class _SearchScreenState extends State<SearchScreen> {
             subtitle: 'Free MP3 collections',
           ),
           if (_archiveError != null)
-            ErrorState(
-              message: _archiveError!,
-              onRetry: () => _search(_query),
-            )
+            ErrorState(message: _archiveError!, onRetry: () => _search(_query))
           else if (_archive.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 22, vertical: 8),
-              child: Text('No Archive matches.'),
+              child: Text('No Archive matches for this search.'),
             )
           else
             Padding(

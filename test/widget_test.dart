@@ -7,7 +7,9 @@ import 'package:sonara/state/library_service.dart';
 import 'package:sonara/state/player.dart';
 import 'package:sonara/state/store.dart';
 import 'package:sonara/ui/app_scope.dart';
+import 'package:sonara/core/queue.dart';
 import 'package:sonara/ui/lyrics_view.dart';
+import 'package:sonara/ui/mini_player.dart';
 import 'package:sonara/ui/theme.dart';
 import 'package:sonara/ui/widgets.dart';
 
@@ -85,13 +87,46 @@ void main() {
     expect(find.text('Import'), findsOneWidget);
   });
 
-  testWidgets('play pause button morphs icon', (tester) async {
+  testWidgets('mini player tap opens full player', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await AppStore.load();
+    final prefs = await SharedPreferences.getInstance();
+    final player = PlayerController();
+    final track = Track(
+      id: 'demo:x',
+      title: 'Midnight Drive (Demo)',
+      artist: 'Sonara Demo',
+      source: TrackSource.demo,
+      uri: 'assets/demo/midnight-drive.mp3',
+      durationMs: 58000,
+    );
+    player.queue = QueueState.start([track]);
+    final scope = AppScope(
+      store: store,
+      player: player,
+      libraryService: LibraryService(prefs),
+    );
     await tester.pumpWidget(
       MaterialApp(
         theme: sonaraTheme(mode: AppThemeMode.black, accentIndex: 0),
         home: Scaffold(
-          body: PlayPauseButton(playing: true, onPressed: () {}),
+          body: const SizedBox.expand(),
+          bottomNavigationBar: MiniPlayer(scope: scope),
         ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Midnight Drive (Demo)'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('NOW PLAYING'), findsOneWidget);
+  });
+
+  testWidgets('play pause button morphs icon', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: sonaraTheme(mode: AppThemeMode.black, accentIndex: 0),
+        home: Scaffold(body: PlayPauseButton(playing: true, onPressed: () {})),
       ),
     );
     await tester.pump(const Duration(milliseconds: 300));

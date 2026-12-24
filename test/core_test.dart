@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -17,14 +18,14 @@ import 'package:sonara/state/player.dart';
 import 'package:sonara/state/store.dart';
 
 Track t(String id, {String title = '', String artist = ''}) => Track(
-      id: id,
-      title: title.isEmpty ? 'Song $id' : title,
-      artist: artist.isEmpty ? 'Artist $id' : artist,
-      album: 'Album $id',
-      source: TrackSource.online,
-      uri: 'https://example.com/$id.mp3',
-      durationMs: 180000,
-    );
+  id: id,
+  title: title.isEmpty ? 'Song $id' : title,
+  artist: artist.isEmpty ? 'Artist $id' : artist,
+  album: 'Album $id',
+  source: TrackSource.online,
+  uri: 'https://example.com/$id.mp3',
+  durationMs: 180000,
+);
 
 void main() {
   group('format', () {
@@ -54,14 +55,13 @@ void main() {
     test('relative date', () {
       final now = DateTime(2026, 12, 24, 18);
       expect(relativeDate(DateTime(2026, 12, 24, 17), now: now), 'Today');
-      expect(
-        relativeDate(DateTime(2026, 12, 20), now: now),
-        '4d ago',
-      );
+      expect(relativeDate(DateTime(2026, 12, 20), now: now), '4d ago');
     });
     test('strip html', () {
-      expect(stripHtml('<p>Hello <b>world</b> &amp; you</p>'),
-          'Hello world & you');
+      expect(
+        stripHtml('<p>Hello <b>world</b> &amp; you</p>'),
+        'Hello world & you',
+      );
     });
     test('parse file name artist title', () {
       final parsed = parseFileName('Arnob - Tomar Jonno.mp3');
@@ -136,18 +136,22 @@ void main() {
     test('next on complete advances', () {
       final queue = QueueState.start([t('1'), t('2')]);
       expect(queue.nextIndexOnComplete(), 1);
-      expect(QueueState.start([t('1')], startIndex: 0).nextIndexOnComplete(),
-          isNull);
+      expect(
+        QueueState.start([t('1')], startIndex: 0).nextIndexOnComplete(),
+        isNull,
+      );
     });
     test('repeat all wraps', () {
-      final queue = QueueState.start([t('1'), t('2')],
-          startIndex: 1, repeat: RepeatMode.all);
+      final queue = QueueState.start(
+        [t('1'), t('2')],
+        startIndex: 1,
+        repeat: RepeatMode.all,
+      );
       expect(queue.nextIndexOnComplete(), 0);
       expect(queue.skipNext().current?.id, '1');
     });
     test('repeat one stays and cycles', () {
-      final queue =
-          QueueState.start([t('1'), t('2')], repeat: RepeatMode.one);
+      final queue = QueueState.start([t('1'), t('2')], repeat: RepeatMode.one);
       expect(queue.nextIndexOnComplete(), 0);
       expect(queue.cycleRepeat().repeat, RepeatMode.off);
       expect(QueueState.start([t('1')]).cycleRepeat().repeat, RepeatMode.all);
@@ -171,9 +175,11 @@ void main() {
       expect(queue.tracks.map((e) => e.id), ['1', '9', '2']);
     });
     test('remove adjusts index', () {
-      final queue =
-          QueueState.start([t('1'), t('2'), t('3')], startIndex: 2)
-              .removeAt(0);
+      final queue = QueueState.start([
+        t('1'),
+        t('2'),
+        t('3'),
+      ], startIndex: 2).removeAt(0);
       expect(queue.current?.id, '3');
       expect(queue.index, 1);
     });
@@ -182,8 +188,7 @@ void main() {
       expect(queue.current?.id, '1');
     });
     test('clear upcoming and add', () {
-      final queue =
-          QueueState.start([t('1'), t('2'), t('3')]).clearUpcoming();
+      final queue = QueueState.start([t('1'), t('2'), t('3')]).clearUpcoming();
       expect(queue.tracks.length, 1);
       expect(queue.addToQueue(t('9')).tracks.length, 2);
     });
@@ -211,10 +216,7 @@ void main() {
     test('group by album and artist', () {
       final tracks = [t('1'), t('2')];
       expect(groupByAlbum(tracks).length, 2);
-      final same = [
-        t('1', artist: 'Same'),
-        t('2', artist: 'Same'),
-      ];
+      final same = [t('1', artist: 'Same'), t('2', artist: 'Same')];
       expect(groupByArtist(same)['Same']!.length, 2);
     });
     test('search local', () {
@@ -256,8 +258,10 @@ void main() {
       expect(lyrics.hasSynced, isTrue);
       expect(lyrics.synced.length, 2);
       expect(lyrics.synced.first.time, const Duration(seconds: 4));
-      expect(lyrics.synced.last.time,
-          const Duration(seconds: 8, milliseconds: 500));
+      expect(
+        lyrics.synced.last.time,
+        const Duration(seconds: 8, milliseconds: 500),
+      );
     });
     test('multiple timestamps one line', () {
       final lyrics = parseLrc('[00:01.00][00:05.00]Chorus');
@@ -266,8 +270,10 @@ void main() {
     });
     test('offset tag shifts lines', () {
       final lyrics = parseLrc('[offset:+500]\n[00:10.00]Line');
-      expect(lyrics.synced.first.time,
-          const Duration(seconds: 10, milliseconds: 500));
+      expect(
+        lyrics.synced.first.time,
+        const Duration(seconds: 10, milliseconds: 500),
+      );
     });
     test('metadata tags ignored, plain fallback', () {
       final lyrics = parseLrc('[ti:Title]\n[ar:Artist]\nJust words');
@@ -293,23 +299,29 @@ void main() {
       expect(toLrc(lyrics), contains('[00:04.25] Hello'));
     });
     test('lrclib prefers synced', () {
-      final lyrics = parseLrclibResponse(jsonEncode({
-        'syncedLyrics': '[00:01.00]Synced',
-        'plainLyrics': 'Plain',
-        'instrumental': false,
-      }));
+      final lyrics = parseLrclibResponse(
+        jsonEncode({
+          'syncedLyrics': '[00:01.00]Synced',
+          'plainLyrics': 'Plain',
+          'instrumental': false,
+        }),
+      );
       expect(lyrics?.hasSynced, isTrue);
     });
     test('lrclib instrumental and empty', () {
-      expect(parseLrclibResponse(jsonEncode({'instrumental': true}))?.plain,
-          contains('Instrumental'));
+      expect(
+        parseLrclibResponse(jsonEncode({'instrumental': true}))?.plain,
+        contains('Instrumental'),
+      );
       expect(parseLrclibResponse(jsonEncode({})), isNull);
     });
     test('lrclib search picks synced match', () {
-      final lyrics = parseLrclibSearch(jsonEncode([
-        {'plainLyrics': 'plain only'},
-        {'syncedLyrics': '[00:02.00]yes'},
-      ]));
+      final lyrics = parseLrclibSearch(
+        jsonEncode([
+          {'plainLyrics': 'plain only'},
+          {'syncedLyrics': '[00:02.00]yes'},
+        ]),
+      );
       expect(lyrics?.hasSynced, isTrue);
     });
     test('lyrics json round trip', () {
@@ -322,20 +334,22 @@ void main() {
 
   group('online parsing', () {
     test('archive search parse', () {
-      final items = parseArchiveSearch(jsonEncode({
-        'response': {
-          'docs': [
-            {
-              'identifier': 'abc',
-              'title': 'Album',
-              'creator': 'Band',
-              'date': '2020-01-01T00:00:00Z',
-              'downloads': 42,
-            },
-            {'title': 'No id'},
-          ],
-        },
-      }));
+      final items = parseArchiveSearch(
+        jsonEncode({
+          'response': {
+            'docs': [
+              {
+                'identifier': 'abc',
+                'title': 'Album',
+                'creator': 'Band',
+                'date': '2020-01-01T00:00:00Z',
+                'downloads': 42,
+              },
+              {'title': 'No id'},
+            ],
+          },
+        }),
+      );
       expect(items.length, 1);
       expect(items.first.artworkUrl, contains('archive.org/services/img/abc'));
       expect(items.first.downloads, 42);
@@ -359,36 +373,142 @@ void main() {
         item: item,
       );
       expect(tracks.length, 2);
-      expect(tracks.first.uri,
-          'https://archive.org/download/abc/01%20Song.mp3');
+      expect(
+        tracks.first.uri,
+        'https://archive.org/download/abc/01%20Song.mp3',
+      );
       expect(tracks.first.durationMs, 180500);
       expect(tracks.last.durationMs, 210000);
     });
     test('audius parse stream url and skip non-streamable', () {
-      final tracks = parseAudiusTracks(jsonEncode({
-        'data': [
-          {
-            'id': 'xyz',
-            'title': 'Track',
-            'duration': 200,
-            'genre': 'Electronic',
-            'is_streamable': true,
-            'stream': {'url': 'https://cdn.example.com/xyz.mp3'},
-            'user': {'name': 'DJ'},
-            'artwork': {'480x480': 'https://img/480.jpg'},
-          },
-          {
-            'id': 'no',
-            'title': 'Hidden',
-            'is_streamable': false,
-            'user': {'name': 'DJ'},
-          },
-        ],
-      }), host: AudiusApi.defaultHost);
+      final tracks = parseAudiusTracks(
+        jsonEncode({
+          'data': [
+            {
+              'id': 'xyz',
+              'title': 'Track',
+              'duration': 200,
+              'genre': 'Electronic',
+              'is_streamable': true,
+              'stream': {'url': 'https://cdn.example.com/xyz.mp3'},
+              'user': {'name': 'DJ'},
+              'artwork': {'480x480': 'https://img/480.jpg'},
+            },
+            {
+              'id': 'no',
+              'title': 'Hidden',
+              'is_streamable': false,
+              'user': {'name': 'DJ'},
+            },
+          ],
+        }),
+        host: AudiusApi.defaultHost,
+      );
       expect(tracks.length, 1);
-      expect(tracks.first.uri, 'https://cdn.example.com/xyz.mp3');
+      // Playback re-resolves through the fresh stream endpoint,
+      // never the signed node URL from search results.
+      expect(
+        tracks.first.uri,
+        'https://discoveryprovider.audius.co/v1/tracks/xyz/stream'
+        '?app_name=Sonara',
+      );
       expect(tracks.first.artworkUrl, 'https://img/480.jpg');
       expect(tracks.first.durationMs, 200000);
+    });
+    test('playback url repairs saved signed audius urls', () {
+      final saved = Track(
+        id: 'audius:6xxEZ',
+        title: 'Adho Raat',
+        artist: 'Mahtim Shakib',
+        source: TrackSource.online,
+        uri: 'https://dead-node.example.com/tracks/cidstream/abc?sig=x',
+      );
+      expect(
+        playbackUrlFor(saved),
+        'https://discoveryprovider.audius.co/v1/tracks/6xxEZ/stream'
+        '?app_name=Sonara',
+      );
+      final archive = Track(
+        id: 'archive:item/song.mp3',
+        title: 'Song',
+        artist: 'Band',
+        source: TrackSource.online,
+        uri: 'https://archive.org/download/item/song.mp3',
+      );
+      expect(playbackUrlFor(archive), archive.uri);
+    });
+    test('audius skips streamless and zero-duration entries', () {
+      final tracks = parseAudiusTracks(
+        jsonEncode({
+          'data': [
+            {
+              'id': 'a',
+              'title': 'No stream',
+              'duration': 100,
+              'is_streamable': true,
+            },
+            {
+              'id': 'b',
+              'title': 'Zero duration',
+              'duration': 0,
+              'is_streamable': true,
+              'stream': {'url': 'https://cdn.example.com/b.mp3'},
+            },
+          ],
+        }),
+        host: AudiusApi.defaultHost,
+      );
+      expect(tracks, isEmpty);
+    });
+    test('archive prefers mobile derivative over huge original', () {
+      const item = ArchiveItem(
+        identifier: 'abc',
+        title: 'Album',
+        creator: 'Band',
+      );
+      final tracks = parseArchiveMetadata(
+        jsonEncode({
+          'files': [
+            {
+              'name': '01 Song_320kb.mp3',
+              'size': '${60 * 1024 * 1024}',
+              'format': '320Kbps MP3',
+            },
+            {
+              'name': '01 Song_128kb.mp3',
+              'size': '${5 * 1024 * 1024}',
+              'format': '128Kbps MP3',
+            },
+            {
+              'name': '01 Song_64kb.mp3',
+              'size': '${2 * 1024 * 1024}',
+              'format': '64Kbps MP3',
+            },
+          ],
+        }),
+        item: item,
+      );
+      expect(tracks.length, 1);
+      expect(tracks.first.uri, contains('01%20Song_128kb.mp3'));
+    });
+    test('search variants cover bengali transliteration', () {
+      final adho = searchQueryVariants('Adho Raat a jodi ghum');
+      expect(adho.first, 'Adho Raat a jodi ghum');
+      expect(adho, contains('Adho Raat'));
+      final nilche = searchQueryVariants('Tumar Jonno Nilche Tara');
+      expect(nilche, contains('Tomar Jonno Nilche Tara'));
+      expect(searchQueryVariants('lofi'), ['lofi']);
+      expect(searchQueryVariants('  '), isEmpty);
+    });
+    test('clean track title strips upload noise', () {
+      expect(
+        cleanTrackTitle('Tomar_Jonno_Nilche_Tara-Arnob[Lyrics](128k)'),
+        'Tomar Jonno Nilche Tara-Arnob',
+      );
+      expect(
+        cleanTrackTitle('Adho Raat _ Talat Mahmood (MP3_320K)'),
+        'Adho Raat Talat Mahmood',
+      );
     });
     test('collections curated', () {
       expect(archiveCollections.length, greaterThanOrEqualTo(4));
@@ -445,15 +565,20 @@ void main() {
       expect(queue.skipNext().isEmpty, isTrue);
     });
     test('queue shuffle start keeps chosen current', () {
-      final queue = QueueState.start([t('1'), t('2'), t('3')],
-          startIndex: 1, shuffle: true, random: Random(7));
+      final queue = QueueState.start(
+        [t('1'), t('2'), t('3')],
+        startIndex: 1,
+        shuffle: true,
+        random: Random(7),
+      );
       expect(queue.current?.id, '2');
       expect(queue.shuffle, isTrue);
     });
     test('lyrics empty and plain json', () {
       expect(const Lyrics().isEmpty, isTrue);
       final back = Lyrics.fromJson(
-          const Lyrics(plain: 'hello', source: 'embedded').toJson());
+        const Lyrics(plain: 'hello', source: 'embedded').toJson(),
+      );
       expect(back.plain, 'hello');
       expect(back.hasPlain, isTrue);
     });
@@ -464,17 +589,28 @@ void main() {
     test('archive metadata no mp3 empty', () {
       const item = ArchiveItem(identifier: 'x', title: 'X', creator: 'Y');
       expect(
-          parseArchiveMetadata(jsonEncode({'files': [{'name': 'a.flac'}]}),
-              item: item),
-          isEmpty);
+        parseArchiveMetadata(
+          jsonEncode({
+            'files': [
+              {'name': 'a.flac'},
+            ],
+          }),
+          item: item,
+        ),
+        isEmpty,
+      );
     });
     test('audius empty data', () {
-      expect(parseAudiusTracks(jsonEncode({'data': []}), host: 'https://h'),
-          isEmpty);
+      expect(
+        parseAudiusTracks(jsonEncode({'data': []}), host: 'https://h'),
+        isEmpty,
+      );
     });
     test('settings unknown theme falls back black', () {
-      expect(AppSettings.fromJson({'themeMode': 'nope'}).themeMode,
-          AppThemeMode.black);
+      expect(
+        AppSettings.fromJson({'themeMode': 'nope'}).themeMode,
+        AppThemeMode.black,
+      );
     });
     test('equalizer single band and zero bands', () {
       expect(presetGainsForBands('Bass', 1), [1]);

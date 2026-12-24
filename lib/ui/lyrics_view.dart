@@ -265,61 +265,74 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
         }
         return false;
       },
-      child: ListView.builder(
-        controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(26, 30, 26, 120),
-        itemCount: widget.lyrics.synced.length + 1,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 18),
-              child: _SourceBadge(source: widget.lyrics.source),
+      child: ShaderMask(
+        shaderCallback: (rect) => const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.transparent,
+            Colors.black,
+            Colors.black,
+            Colors.transparent,
+          ],
+          stops: [0.0, 0.08, 0.9, 1.0],
+        ).createShader(rect),
+        blendMode: BlendMode.dstIn,
+        child: ListView.builder(
+          controller: _scroll,
+          padding: const EdgeInsets.fromLTRB(26, 30, 26, 120),
+          itemCount: widget.lyrics.synced.length + 1,
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 18),
+                child: _SourceBadge(source: widget.lyrics.source),
+              );
+            }
+            final lineIndex = index - 1;
+            final line = widget.lyrics.synced[lineIndex];
+            final isActive = lineIndex == _active;
+            final distance = (_active - lineIndex).abs();
+            final opacity = isActive
+                ? 1.0
+                : distance == 1
+                ? 0.52
+                : 0.30;
+            _keys.putIfAbsent(lineIndex, () => GlobalKey());
+            return InkWell(
+              key: _keys[lineIndex],
+              borderRadius: BorderRadius.circular(12),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                widget.scope.player.seek(line.time);
+                if (!widget.scope.player.playing) {
+                  widget.scope.player.play();
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: AnimatedScale(
+                  scale: isActive ? 1.0 : 0.92,
+                  alignment: Alignment.centerLeft,
+                  duration: Motion.standard,
+                  curve: Motion.emphasizedCurve,
+                  child: AnimatedDefaultTextStyle(
+                    duration: Motion.standard,
+                    curve: Motion.easeOut,
+                    style: TextStyle(
+                      fontSize: 26,
+                      height: 1.3,
+                      fontWeight: isActive ? FontWeight.w900 : FontWeight.w700,
+                      letterSpacing: -0.4,
+                      color: scheme.onSurface.withValues(alpha: opacity),
+                    ),
+                    child: Text(line.text.isEmpty ? '♪' : line.text),
+                  ),
+                ),
+              ),
             );
-          }
-          final lineIndex = index - 1;
-          final line = widget.lyrics.synced[lineIndex];
-          final isActive = lineIndex == _active;
-          final distance = (_active - lineIndex).abs();
-          final opacity = isActive
-              ? 1.0
-              : distance == 1
-                  ? 0.55
-                  : 0.32;
-          _keys.putIfAbsent(lineIndex, () => GlobalKey());
-          return InkWell(
-            key: _keys[lineIndex],
-            borderRadius: BorderRadius.circular(12),
-            onTap: () {
-              HapticFeedback.selectionClick();
-              widget.scope.player.seek(line.time);
-              if (!widget.scope.player.playing) {
-                widget.scope.player.play();
-              }
-            },
-            child: AnimatedPadding(
-              duration: Motion.standard,
-              curve: Motion.easeOut,
-              padding: EdgeInsets.symmetric(
-                vertical: isActive ? 13 : 8,
-              ),
-              child: AnimatedDefaultTextStyle(
-                duration: Motion.standard,
-                curve: Motion.easeOut,
-                style: TextStyle(
-                  fontSize: isActive ? 27 : 21,
-                  height: 1.32,
-                  fontWeight: isActive ? FontWeight.w900 : FontWeight.w700,
-                  letterSpacing: isActive ? -0.4 : 0,
-                  color: (isActive ? scheme.primary : scheme.onSurface)
-                      .withValues(alpha: opacity),
-                ),
-                child: Text(
-                  line.text.isEmpty ? '...' : line.text,
-                ),
-              ),
-            ),
-          );
-        },
+          },
+        ),
       ),
     );
   }

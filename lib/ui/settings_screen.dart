@@ -37,9 +37,9 @@ class SettingsScreen extends StatelessWidget {
               child: Text(
                 'Settings',
                 style: TextStyle(
-                  fontSize: 28,
+                  fontSize: 34,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: -0.6,
+                  letterSpacing: -0.8,
                 ),
               ),
             ),
@@ -54,10 +54,7 @@ class SettingsScreen extends StatelessWidget {
                     label: Text('Black'),
                     icon: Icon(Icons.dark_mode_rounded),
                   ),
-                  ButtonSegment(
-                    value: AppThemeMode.dark,
-                    label: Text('Dark'),
-                  ),
+                  ButtonSegment(value: AppThemeMode.dark, label: Text('Dark')),
                   ButtonSegment(
                     value: AppThemeMode.light,
                     label: Text('Light'),
@@ -141,8 +138,9 @@ class SettingsScreen extends StatelessWidget {
                       onSelected: (_) async {
                         settings.equalizerPreset = preset;
                         await scope.store.saveSettings();
-                        final applied =
-                            await scope.player.applyEqualizerPreset(preset);
+                        final applied = await scope.player.applyEqualizerPreset(
+                          preset,
+                        );
                         if (!applied && context.mounted) {
                           showSonaraSnack(
                             context,
@@ -158,9 +156,7 @@ class SettingsScreen extends StatelessWidget {
             SwitchListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
               title: const Text('Skip silence'),
-              subtitle: const Text(
-                'Shortens silent gaps and long intros',
-              ),
+              subtitle: const Text('Shortens silent gaps and long intros'),
               value: settings.skipSilence,
               onChanged: (value) async {
                 settings.skipSilence = value;

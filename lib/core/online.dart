@@ -25,13 +25,105 @@ class OnlineException implements Exception {
 }
 
 const String _userAgent =
-    'Sonara/1.0 (open-source MP3 player; https://github.com/rafixbo/sonara)';
+    'Sonara/1.1 (open-source MP3 player; https://github.com/rafixbo/sonara)';
 
-Future<String> _getJson(
-  http.Client client,
-  Uri uri,
-  String what,
-) async {
+/// User-Agent sent with playback requests too: some content nodes
+/// reject unknown/empty agents, and an honest agent keeps Sonara
+/// identifiable to the free services it uses.
+const String sonaraUserAgent = _userAgent;
+
+/// Fresh Audius stream endpoint for [trackId]. This resolves to a
+/// healthy content node at play time. The signed creator-node URL
+/// embedded in search results goes stale and its node can be dead
+/// (measured 2026-12-24: "Adho Raat" signed URL answered 404 while
+/// this endpoint streamed fine), so Sonara never plays the signed
+/// URL directly.
+String audiusStreamUrl(String trackId, {String host = AudiusApi.defaultHost}) =>
+    '$host/v1/tracks/$trackId/stream?app_name=${AudiusApi.appName}';
+
+/// The URL the player should actually open for [track] right now.
+/// Audius tracks always re-resolve through the stream endpoint,
+/// which also repairs favourites/history saved by older versions
+/// with dead signed URLs.
+String playbackUrlFor(Track track) {
+  if (track.id.startsWith('audius:')) {
+    return audiusStreamUrl(track.id.substring('audius:'.length));
+  }
+  return track.uri;
+}
+
+/// Cleans catalogue titles for display: file-name underscores,
+/// bitrate tags and bracket noise from uploads.
+String cleanTrackTitle(String raw) {
+  var title = raw.replaceAll('_', ' ').trim();
+  title = title.replaceAll(
+    RegExp(
+      r'\s*[\[\(](?:lyrics?|mp3[_\s]?\d+k?|\d+\s*kbps?|128k|320k)[\]\)]\s*',
+      caseSensitive: false,
+    ),
+    ' ',
+  );
+  title = title.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return title.isEmpty ? raw.trim() : title;
+}
+
+/// Search spellings to try, best first. Bengali songs are often
+/// catalogued under a different transliteration than the one typed
+/// ("Tumar" vs "Tomar", "Raat a" vs "Rate"), and long phrases can
+/// return nothing while the first words match ("Adho Raat a jodi
+/// ghum" -> "Adho Raat"). Variants are tried until one returns
+/// results, so a playable match is found instead of an empty list.
+List<String> searchQueryVariants(String query) {
+  final original = query.trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (original.isEmpty) return const [];
+  const swaps = <String, String>{
+    'tumar': 'tomar',
+    'tomar': 'tumar',
+    'raat': 'rate',
+    'rat': 'raat',
+    'raate': 'rate',
+    'jodi': 'yodi',
+    'bhalo': 'valo',
+    'valo': 'bhalo',
+    'shondha': 'sondha',
+    'chokh': 'cokh',
+    'mon': 'mone',
+    'tumi': 'tume',
+    'ami': 'ame',
+    'kemon': 'kamon',
+    'bhalobasha': 'valobasha',
+    'valobasha': 'bhalobasha',
+  };
+  final words = original.split(' ');
+  String swappedWord(String word) {
+    final replacement = swaps[word.toLowerCase()];
+    if (replacement == null) return word;
+    if (word.isNotEmpty && word[0] == word[0].toUpperCase()) {
+      return replacement[0].toUpperCase() + replacement.substring(1);
+    }
+    return replacement;
+  }
+
+  final swapped = [for (final word in words) swappedWord(word)].join(' ');
+  final variants = <String>[];
+  void add(String value) {
+    final v = value.trim();
+    if (v.length >= 2 && !variants.contains(v)) variants.add(v);
+  }
+
+  add(original);
+  add(swapped);
+  // Drop trailing words one at a time: long lyric phrases often
+  // only match on their first words in these catalogues.
+  for (var keep = words.length - 1; keep >= 2; keep--) {
+    add(words.take(keep).join(' '));
+    add(swapped.split(' ').take(keep).join(' '));
+  }
+  if (words.length > 2) add(words.take(2).join(' '));
+  return variants;
+}
+
+Future<String> _getJson(http.Client client, Uri uri, String what) async {
   final http.Response response;
   try {
     response = await client
@@ -57,11 +149,7 @@ const List<({String id, String label, String blurb})> archiveCollections = [
     label: 'Netlabels',
     blurb: 'Free releases from independent netlabels',
   ),
-  (
-    id: 'audio_music',
-    label: 'Music',
-    blurb: 'Community music uploads',
-  ),
+  (id: 'audio_music', label: 'Music', blurb: 'Community music uploads'),
   (
     id: 'opensource_audio',
     label: 'Open Source Audio',
@@ -91,11 +179,11 @@ class ArchiveApi {
     String? collection,
     int rows = 30,
     String sort = 'downloads desc',
+    bool tryVariants = true,
   }) async {
     final terms = <String>[
       'mediatype:audio',
-      if (collection != null && collection.isNotEmpty)
-        'collection:$collection',
+      if (collection != null && collection.isNotEmpty) 'collection:$collection',
       if (query.trim().isNotEmpty) '(${query.trim()})',
     ];
     final uri = Uri.https('archive.org', '/advancedsearch.php', {
@@ -106,15 +194,32 @@ class ArchiveApi {
       'output': 'json',
     });
     final body = await _getJson(_client, uri, 'Internet Archive');
-    return parseArchiveSearch(body);
+    final items = parseArchiveSearch(body);
+    if (items.isNotEmpty ||
+        collection != null ||
+        query.trim().isEmpty ||
+        !tryVariants) {
+      return items;
+    }
+    // Long phrases AND-match to nothing on the Archive; retry the
+    // shorter spellings before giving up.
+    for (final variant in searchQueryVariants(query).skip(1)) {
+      final retry = await search(
+        variant,
+        rows: rows,
+        sort: sort,
+        tryVariants: false,
+      );
+      if (retry.isNotEmpty) return retry;
+    }
+    return items;
   }
 
   /// Popular items in a collection (home/browse shelves).
   Future<List<ArchiveItem>> browseCollection(
     String collection, {
     int rows = 30,
-  }) =>
-      search('', collection: collection, rows: rows);
+  }) => search('', collection: collection, rows: rows);
 
   /// Expands one item into playable MP3 tracks via the metadata API.
   Future<List<Track>> tracksForItem(ArchiveItem item) async {
@@ -139,8 +244,7 @@ class ArchiveItem {
   final int downloads;
   final String date;
 
-  String get artworkUrl =>
-      'https://archive.org/services/img/$identifier';
+  String get artworkUrl => 'https://archive.org/services/img/$identifier';
 }
 
 List<ArchiveItem> parseArchiveSearch(String body) {
@@ -162,10 +266,10 @@ List<ArchiveItem> parseArchiveSearch(String body) {
     final identifier = (json['identifier'] as String? ?? '').trim();
     if (identifier.isEmpty) continue;
     String textOf(Object? value) => switch (value) {
-          String s => s.trim(),
-          List l => l.map((e) => '$e').join(', '),
-          _ => '',
-        };
+      String s => s.trim(),
+      List l => l.map((e) => '$e').join(', '),
+      _ => '',
+    };
     items.add(
       ArchiveItem(
         identifier: identifier,
@@ -181,9 +285,35 @@ List<ArchiveItem> parseArchiveSearch(String body) {
   return items;
 }
 
-/// Picks MP3 files out of an item's metadata, preferring the
-/// highest-quality MP3 per track name and skipping samples/previews
-/// when full tracks exist.
+/// Playability score for one Archive MP3 derivative: higher is
+/// better for a phone on mobile data. 128 kbps and VBR derivatives
+/// start fast and sound good; huge originals score low; tiny
+/// 64 kbps files are a fallback, not a first choice.
+int archiveFileScore(Map<String, Object?> file) {
+  final name = (file['name'] as String? ?? '').toLowerCase();
+  final format = (file['format'] as String? ?? '').toLowerCase();
+  final size = int.tryParse('${file['size'] ?? 0}') ?? 0;
+  var score = 0;
+  if (name.contains('_128kb') || format.contains('128kbps')) {
+    score += 100;
+  } else if (name.contains('_vbr') || format.contains('vbr')) {
+    score += 90;
+  } else if (name.contains('_64kb') || format.contains('64kbps')) {
+    score += 40;
+  } else if (name.contains('_256kb') || name.contains('_320kb')) {
+    score += 10;
+  } else {
+    score += 60;
+  }
+  // Penalise very large files (slow first byte, heavy buffering).
+  if (size > 40 * 1024 * 1024) score -= 50;
+  if (size > 15 * 1024 * 1024) score -= 20;
+  return score;
+}
+
+/// Picks MP3 files out of an item's metadata, preferring a
+/// mobile-friendly MP3 derivative per track name and skipping
+/// samples/previews when full tracks exist.
 List<Track> parseArchiveMetadata(String body, {required ArchiveItem item}) {
   final Object? decoded;
   try {
@@ -214,18 +344,21 @@ List<Track> parseArchiveMetadata(String body, {required ArchiveItem item}) {
   }).toList();
   final chosen = full.isNotEmpty ? full : mp3s;
 
-  // One file per base name, largest (best quality) wins.
+  // One file per base name. Prefer a mobile-friendly derivative
+  // (128 kbps / VBR) over the largest file: a 320 kbps original
+  // stalls on slow mobile data long before it sounds better.
   final byBase = <String, Map<String, Object?>>{};
   for (final file in chosen) {
     final name = file['name'] as String;
-    final base = name
-        .toLowerCase()
-        .replaceAll(RegExp(r'(_vbr|_128kb|_64kb|_256kb|_320kb)?\.mp3$'), '');
-    final size = int.tryParse('${file['size'] ?? 0}') ?? 0;
+    final base = name.toLowerCase().replaceAll(
+      RegExp(r'(_vbr|_128kb|_64kb|_256kb|_320kb)?\.mp3$'),
+      '',
+    );
     final existing = byBase[base];
-    final existingSize =
-        existing == null ? -1 : int.tryParse('${existing['size'] ?? 0}') ?? 0;
-    if (size > existingSize) byBase[base] = file;
+    if (existing == null ||
+        archiveFileScore(file) > archiveFileScore(existing)) {
+      byBase[base] = file;
+    }
   }
 
   final tracks = <Track>[];
@@ -236,17 +369,19 @@ List<Track> parseArchiveMetadata(String body, {required ArchiveItem item}) {
     tracks.add(
       Track(
         id: 'archive:${item.identifier}/$name',
-        title: title.isNotEmpty
-            ? title
-            : name
-                .split('/')
-                .last
-                .replaceAll(RegExp(r'\.mp3$', caseSensitive: false), '')
-                .replaceAll('_', ' '),
+        title: cleanTrackTitle(
+          title.isNotEmpty
+              ? title
+              : name
+                    .split('/')
+                    .last
+                    .replaceAll(RegExp(r'\.mp3$', caseSensitive: false), ''),
+        ),
         artist: item.creator.isNotEmpty ? item.creator : item.title,
         album: item.title,
         source: TrackSource.online,
-        uri: 'https://archive.org/download/${item.identifier}/'
+        uri:
+            'https://archive.org/download/${item.identifier}/'
             '${Uri.encodeComponent(name).replaceAll('%2F', '/')}',
         artworkUrl: item.artworkUrl,
         durationMs: length != null ? (length * 1000).round() : null,
@@ -264,7 +399,7 @@ List<Track> parseArchiveMetadata(String body, {required ArchiveItem item}) {
 
 class AudiusApi {
   AudiusApi({http.Client? client, this.host = defaultHost})
-      : _client = client ?? http.Client();
+    : _client = client ?? http.Client();
 
   static const String defaultHost = 'https://discoveryprovider.audius.co';
   static const String appName = 'Sonara';
@@ -273,9 +408,8 @@ class AudiusApi {
   final String host;
 
   Uri _uri(String path, Map<String, String> params) =>
-      Uri.parse('$host$path').replace(
-        queryParameters: {'app_name': appName, ...params},
-      );
+      Uri.parse('$host$path')
+          .replace(queryParameters: {'app_name': appName, ...params});
 
   Future<List<Track>> trending({String genre = '', int limit = 40}) async {
     final body = await _getJson(
@@ -290,12 +424,18 @@ class AudiusApi {
   }
 
   Future<List<Track>> search(String query, {int limit = 40}) async {
-    final body = await _getJson(
-      _client,
-      _uri('/v1/tracks/search', {'query': query, 'limit': '$limit'}),
-      'Audius',
-    );
-    return parseAudiusTracks(body, host: host);
+    // Try spelling variants until one returns playable tracks:
+    // "Adho Raat a jodi ghum" matches nothing, "Adho Raat" does.
+    for (final variant in searchQueryVariants(query)) {
+      final body = await _getJson(
+        _client,
+        _uri('/v1/tracks/search', {'query': variant, 'limit': '$limit'}),
+        'Audius',
+      );
+      final tracks = parseAudiusTracks(body, host: host);
+      if (tracks.isNotEmpty) return tracks;
+    }
+    return const [];
   }
 }
 
@@ -321,21 +461,26 @@ List<Track> parseAudiusTracks(String body, {required String host}) {
     if (json['is_streamable'] == false) continue;
     // Some catalogue entries carry no playable stream (the stream
     // endpoint answers 403 for them); only list tracks Audius
-    // itself marks with a signed stream URL.
+    // itself marks with a stream. Playback still goes through the
+    // fresh stream endpoint, never the signed node URL, which can
+    // point at a dead node (measured 404, 2026-12-24).
     final stream = (json['stream'] as Map?)?.cast<String, Object?>();
     final streamUrl = (stream?['url'] as String? ?? '').trim();
     if (streamUrl.isEmpty) continue;
+    final durationSeconds = (json['duration'] as num?)?.toInt() ?? 0;
+    if (durationSeconds <= 0) continue;
     final user = (json['user'] as Map?)?.cast<String, Object?>();
     final artwork = (json['artwork'] as Map?)?.cast<String, Object?>();
     tracks.add(
       Track(
         id: 'audius:$id',
-        title: title,
+        title: cleanTrackTitle(title),
         artist: (user?['name'] as String? ?? '').trim(),
         album: (json['genre'] as String? ?? '').trim(),
         source: TrackSource.online,
-        uri: streamUrl,
-        artworkUrl: (artwork?['480x480'] as String?) ??
+        uri: audiusStreamUrl(id, host: host),
+        artworkUrl:
+            (artwork?['480x480'] as String?) ??
             (artwork?['150x150'] as String?),
         durationMs: ((json['duration'] as num?)?.toInt() ?? 0) * 1000,
         genre: (json['genre'] as String? ?? '').trim(),

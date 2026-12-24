@@ -21,6 +21,7 @@ import 'ui/mini_player.dart';
 import 'ui/search_screen.dart';
 import 'ui/settings_screen.dart';
 import 'ui/theme.dart';
+import 'ui/widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -85,8 +86,7 @@ class SonaraApp extends StatelessWidget {
       animation: scope.store,
       builder: (context, _) {
         final settings = scope.store.settings;
-        final platformBrightness =
-            MediaQuery.platformBrightnessOf(context);
+        final platformBrightness = MediaQuery.platformBrightnessOf(context);
         return MaterialApp(
           title: 'Sonara',
           debugShowCheckedModeBanner: false,
@@ -115,6 +115,30 @@ class ShellScreen extends StatefulWidget {
 
 class _ShellScreenState extends State<ShellScreen> {
   int _tab = 0;
+  int _seenErrorTick = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.scope.player.addListener(_showPlaybackErrors);
+  }
+
+  @override
+  void dispose() {
+    widget.scope.player.removeListener(_showPlaybackErrors);
+    super.dispose();
+  }
+
+  /// Playback failures (dead stream, skipped track) always reach
+  /// the user as a message — never a silent stall.
+  void _showPlaybackErrors() {
+    final player = widget.scope.player;
+    if (player.errorTick == _seenErrorTick || player.lastError == null) {
+      return;
+    }
+    _seenErrorTick = player.errorTick;
+    if (mounted) showSonaraSnack(context, player.lastError!);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -125,62 +149,76 @@ class _ShellScreenState extends State<ShellScreen> {
       SettingsScreen(scope: widget.scope),
     ];
     return Scaffold(
+      // Pages stay alive (scroll position, loaded shelves) and
+      // cross-fade fast, YouTube-style, instead of rebuilding.
       body: SafeArea(
         bottom: false,
-        child: AnimatedSwitcher(
-          duration: Motion.standard,
-          switchInCurve: Motion.emphasizedCurve,
-          switchOutCurve: Motion.easeOut,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0.025, 0),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
-            ),
-          ),
-          child: KeyedSubtree(
-            key: ValueKey(_tab),
-            child: pages[_tab],
-          ),
+        child: Stack(
+          children: [
+            for (var i = 0; i < pages.length; i++)
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: _tab != i,
+                  child: AnimatedOpacity(
+                    opacity: _tab == i ? 1 : 0,
+                    duration: Motion.standard,
+                    curve: Motion.easeOut,
+                    child: AnimatedSlide(
+                      offset: _tab == i ? Offset.zero : const Offset(0.015, 0),
+                      duration: Motion.standard,
+                      curve: Motion.emphasizedCurve,
+                      child: pages[i],
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          MiniPlayer(scope: widget.scope),
-          NavigationBar(
-            selectedIndex: _tab,
-            onDestinationSelected: (index) {
-              HapticFeedback.selectionClick();
-              setState(() => _tab = index);
-            },
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home_rounded),
-                label: 'Home',
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MiniPlayer(scope: widget.scope),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+              child: GlassSurface(
+                radius: 26,
+                blur: true,
+                child: NavigationBar(
+                  selectedIndex: _tab,
+                  onDestinationSelected: (index) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _tab = index);
+                  },
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.home_outlined),
+                      selectedIcon: Icon(Icons.home_rounded),
+                      label: 'Home',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.search_outlined),
+                      selectedIcon: Icon(Icons.search_rounded),
+                      label: 'Search',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.library_music_outlined),
+                      selectedIcon: Icon(Icons.library_music_rounded),
+                      label: 'Library',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.settings_outlined),
+                      selectedIcon: Icon(Icons.settings_rounded),
+                      label: 'Settings',
+                    ),
+                  ],
+                ),
               ),
-              NavigationDestination(
-                icon: Icon(Icons.search_outlined),
-                selectedIcon: Icon(Icons.search_rounded),
-                label: 'Search',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.library_music_outlined),
-                selectedIcon: Icon(Icons.library_music_rounded),
-                label: 'Library',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.settings_outlined),
-                selectedIcon: Icon(Icons.settings_rounded),
-                label: 'Settings',
-              ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

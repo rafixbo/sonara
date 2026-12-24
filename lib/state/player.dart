@@ -14,6 +14,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../core/models.dart';
+import '../core/online.dart';
 import '../core/queue.dart';
 
 /// Equalizer presets as band gains in decibels, applied across
@@ -47,10 +48,17 @@ List<double> presetGainsForBands(String preset, int bandCount) {
 class SonaraAudioHandler extends BaseAudioHandler
     with QueueHandler, SeekHandler {
   SonaraAudioHandler(this._controller) {
-    _controller.player.playbackEventStream.listen(_broadcastState);
+    _controller.player.playbackEventStream.listen(
+      _broadcastState,
+      // Errors are handled (retry/skip) by the controller; this
+      // listener only mirrors state for the notification.
+      onError: (Object _) {},
+    );
     _controller.player.currentIndexStream.listen((index) {
       if (index != null && index < _controller.queue.tracks.length) {
-        mediaItem.add(_controller.mediaItemFor(_controller.queue.tracks[index]));
+        mediaItem.add(
+          _controller.mediaItemFor(_controller.queue.tracks[index]),
+        );
       }
     });
   }
@@ -113,7 +121,7 @@ class SonaraAudioHandler extends BaseAudioHandler
 
 class PlayerController extends ChangeNotifier {
   PlayerController({void Function(Track track)? onTrackPlayed})
-      : _onTrackPlayed = onTrackPlayed {
+    : _onTrackPlayed = onTrackPlayed {
     _equalizer = AndroidEqualizer();
     player = AudioPlayer(
       audioPipeline: _supportsEqualizer
@@ -122,8 +130,15 @@ class PlayerController extends ChangeNotifier {
     );
     _subscriptions.addAll([
       player.currentIndexStream.listen(_onIndexChanged),
+      // Stream failures arrive here, not from setAudioSources.
+      // Without this listener a dead stream stalled silently.
+      player.playbackEventStream.listen((_) {}, onError: _onPlaybackError),
       player.processingStateStream.listen((state) {
         if (state == ProcessingState.completed) _onCompleted();
+        if (state == ProcessingState.ready) {
+          _cancelLoadWatchdog();
+          _retriedTrackIds.remove(current?.id);
+        }
         notifyListeners();
       }),
       player.playingStream.listen((_) => notifyListeners()),
@@ -150,26 +165,40 @@ class PlayerController extends ChangeNotifier {
   int sleepTimerMinutes = 0;
 
   String? lastError;
+
+  /// Bumped every time [lastError] is set, so the UI can show a
+  /// message even when the text repeats.
+  int errorTick = 0;
   bool equalizerEnabled = false;
+
+  final Set<String> _retriedTrackIds = {};
+  final Set<String> _failedTrackIds = {};
+  Timer? _loadWatchdog;
+  bool _recovering = false;
+
+  void _setError(String message) {
+    lastError = message;
+    errorTick++;
+    notifyListeners();
+  }
 
   Track? get current => queue.current;
   bool get playing => player.playing;
   bool get isLive => current?.isLive ?? false;
 
   MediaItem mediaItemFor(Track track) => MediaItem(
-        id: track.id,
-        title: track.title,
-        artist: track.artist.isEmpty ? 'Sonara' : track.artist,
-        album: track.album.isEmpty ? null : track.album,
-        artUri: track.artworkUrl != null &&
-                track.artworkUrl!.startsWith('http')
-            ? Uri.tryParse(track.artworkUrl!)
-            : null,
-        duration: track.durationMs != null
-            ? Duration(milliseconds: track.durationMs!)
-            : null,
-        extras: {'source': track.source.name, 'live': track.isLive},
-      );
+    id: track.id,
+    title: track.title,
+    artist: track.artist.isEmpty ? 'Sonara' : track.artist,
+    album: track.album.isEmpty ? null : track.album,
+    artUri: track.artworkUrl != null && track.artworkUrl!.startsWith('http')
+        ? Uri.tryParse(track.artworkUrl!)
+        : null,
+    duration: track.durationMs != null
+        ? Duration(milliseconds: track.durationMs!)
+        : null,
+    extras: {'source': track.source.name, 'live': track.isLive},
+  );
 
   AudioSource _sourceFor(Track track) {
     final tag = mediaItemFor(track);
@@ -179,29 +208,100 @@ class PlayerController extends ChangeNotifier {
       case TrackSource.local:
         return AudioSource.file(track.uri, tag: tag);
       case TrackSource.online:
-        return AudioSource.uri(Uri.parse(track.uri), tag: tag);
+        // playbackUrlFor re-resolves Audius tracks through the
+        // fresh stream endpoint; the signed node URL saved by
+        // older versions can point at a dead node.
+        return AudioSource.uri(
+          Uri.parse(playbackUrlFor(track)),
+          tag: tag,
+          headers: const {'User-Agent': sonaraUserAgent},
+        );
     }
   }
 
   Future<void> _loadQueue({required bool autoplay}) async {
     lastError = null;
     try {
-      await player.setAudioSources(
-        [for (final track in queue.tracks) _sourceFor(track)],
-        initialIndex: queue.index < 0 ? 0 : queue.index,
-      );
+      await player.setAudioSources([
+        for (final track in queue.tracks) _sourceFor(track),
+      ], initialIndex: queue.index < 0 ? 0 : queue.index);
       await player.setLoopMode(
         queue.repeat == RepeatMode.one ? LoopMode.one : LoopMode.off,
       );
       handler?.queue.add([for (final t in queue.tracks) mediaItemFor(t)]);
       if (current != null) handler?.mediaItem.add(mediaItemFor(current!));
-      if (autoplay) await player.play();
+      if (autoplay) {
+        _armLoadWatchdog();
+        await player.play();
+      }
     } on Object catch (error) {
-      lastError = 'Could not play this item. '
-          'The stream may be offline or unsupported.';
       debugPrint('Sonara playback error: $error');
+      await _recoverFromFailure();
     }
     notifyListeners();
+  }
+
+  /// If a stream neither plays nor errors within 30 seconds
+  /// (dead node, stalled connection), treat it as failed instead
+  /// of spinning forever. One timer, only while loading.
+  void _armLoadWatchdog() {
+    _cancelLoadWatchdog();
+    _loadWatchdog = Timer(const Duration(seconds: 30), () {
+      if (player.processingState == ProcessingState.loading ||
+          player.processingState == ProcessingState.buffering) {
+        debugPrint('Sonara load watchdog fired for ${current?.id}');
+        _recoverFromFailure();
+      }
+    });
+  }
+
+  void _cancelLoadWatchdog() {
+    _loadWatchdog?.cancel();
+    _loadWatchdog = null;
+  }
+
+  void _onPlaybackError(Object error) {
+    debugPrint('Sonara stream error: $error');
+    _recoverFromFailure();
+  }
+
+  /// Retry the current track once with a freshly resolved stream
+  /// URL, then skip to the next track that has not failed, always
+  /// telling the user what happened. Never stalls silently.
+  Future<void> _recoverFromFailure() async {
+    if (_recovering || queue.isEmpty) return;
+    _recovering = true;
+    _cancelLoadWatchdog();
+    try {
+      final failed = current;
+      if (failed == null) return;
+      if (failed.source == TrackSource.online &&
+          !_retriedTrackIds.contains(failed.id)) {
+        _retriedTrackIds.add(failed.id);
+        await _loadQueue(autoplay: true);
+        return;
+      }
+      _failedTrackIds.add(failed.id);
+      final nextIndex = queue.tracks.indexWhere(
+        (track) => !_failedTrackIds.contains(track.id),
+        queue.index + 1,
+      );
+      if (nextIndex >= 0) {
+        _setError('Could not play "${failed.title}". Skipped to next.');
+        queue = queue.jumpTo(nextIndex);
+        await _loadQueue(autoplay: true);
+        if (current != null) _onTrackPlayed?.call(current!);
+      } else {
+        await player.stop();
+        _setError(
+          'Could not play "${failed.title}". '
+          'The stream may be offline — try another song.',
+        );
+      }
+    } finally {
+      _recovering = false;
+      notifyListeners();
+    }
   }
 
   /// Starts playing [tracks] from [startIndex].
@@ -211,6 +311,8 @@ class PlayerController extends ChangeNotifier {
     bool shuffle = false,
   }) async {
     if (tracks.isEmpty) return;
+    _failedTrackIds.clear();
+    _retriedTrackIds.clear();
     queue = QueueState.start(
       tracks,
       startIndex: startIndex,
@@ -224,6 +326,7 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> play() async {
     lastError = null;
+    _armLoadWatchdog();
     await player.play();
     notifyListeners();
   }
@@ -427,6 +530,7 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _cancelLoadWatchdog();
     cancelSleepTimer();
     for (final subscription in _subscriptions) {
       subscription.cancel();

@@ -51,3 +51,25 @@ Lazy lists with stable keys, capped artwork decode sizes, position
 stream scoped to the seek bar and lyrics (never whole-app rebuilds),
 no continuous blur, minimal animation when it cannot be seen. Target:
 smooth 60/120fps scrolling on low-end phones.
+
+## v1.1 redesign (2026-12-24)
+
+After real-device feedback that every screen looked bad, the UI was
+redesigned as Material 3 structure with Microsoft Fluent-style
+glass: translucent layers, hairline borders and a top highlight
+over a solid true-black base. Rules that keep it smooth and
+battery-friendly on budget phones:
+
+- Backdrop blur only on small docked surfaces (mini-player,
+  floating navigation pill, shelf play pills, sheets). Never
+  full-screen, never in scrolling lists.
+- Ambient colour is a static radial gradient, cross-faded only on
+  track change. No continuously recomputed blur.
+- Plus Jakarta Sans (OFL, bundled) with a real type scale;
+  secondary text is neutral grey, surfaces are neutral (no violet
+  wash), accent is spent on small identity moments only.
+- Motion is fast and YouTube-like: 150/240/380 ms tokens, tabs
+  keep state and scroll position, list entrances run once for the
+  first screen only and never replay while scrolling.
+- Lyrics: white active line, dimmed neighbours, fade mask, scale
+  animation instead of font-size reflow.

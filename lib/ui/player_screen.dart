@@ -43,29 +43,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           );
         }
-        final glow = artworkColor(track.title, scheme.brightness);
+        final glow = Color.lerp(
+          artworkColor(track.title, scheme.brightness),
+          scheme.primary,
+          0.55,
+        )!;
         return Scaffold(
           body: Stack(
             children: [
-              // Ambient glow: one soft solid disc, no blur passes.
+              // Ambient wash: static radial gradient, no blur
+              // passes and no hard disc edge.
               Positioned(
-                top: -140,
-                left: -60,
-                right: -60,
-                child: IgnorePointer(
-                  child: Container(
-                    height: 420,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: glow.withValues(alpha: 0.16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: glow.withValues(alpha: 0.28),
-                          blurRadius: 120,
-                          spreadRadius: 30,
-                        ),
-                      ],
-                    ),
+                top: 0,
+                left: 0,
+                right: 0,
+                child: AnimatedSwitcher(
+                  duration: Motion.emphasized,
+                  child: AmbientGlow(
+                    key: ValueKey(track.id),
+                    color: glow,
+                    height: 460,
                   ),
                 ),
               ),
@@ -121,8 +118,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         duration: Motion.emphasized,
                         switchInCurve: Motion.emphasizedCurve,
                         switchOutCurve: Motion.easeOut,
-                        transitionBuilder: (child, animation) =>
-                            FadeTransition(
+                        transitionBuilder: (child, animation) => FadeTransition(
                           opacity: animation,
                           child: SlideTransition(
                             position: Tween<Offset>(
@@ -147,39 +143,46 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     _SeekBar(scope: scope),
                     _Controls(scope: scope),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 2, 20, 18),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _PlayerToolButton(
-                            icon: _showLyrics
-                                ? Icons.album_rounded
-                                : Icons.lyrics_rounded,
-                            label: _showLyrics ? 'Artwork' : 'Lyrics',
-                            active: _showLyrics,
-                            onTap: () =>
-                                setState(() => _showLyrics = !_showLyrics),
-                          ),
-                          _PlayerToolButton(
-                            icon: Icons.queue_music_rounded,
-                            label: 'Queue',
-                            onTap: () => showQueueSheet(context, scope),
-                          ),
-                          _PlayerToolButton(
-                            icon: Icons.bedtime_outlined,
-                            label: scope.player.sleepTimerMinutes > 0
-                                ? '${scope.player.sleepTimerMinutes}m'
-                                : 'Sleep',
-                            active: scope.player.sleepTimerMinutes > 0,
-                            onTap: () => showSleepTimerSheet(context, scope),
-                          ),
-                          _PlayerToolButton(
-                            icon: Icons.speed_rounded,
-                            label:
-                                '${scope.player.player.speed.toStringAsFixed(2).replaceAll(RegExp(r'0$'), '')}x',
-                            onTap: () => showSpeedSheet(context, scope),
-                          ),
-                        ],
+                      padding: const EdgeInsets.fromLTRB(20, 6, 20, 20),
+                      child: GlassSurface(
+                        radius: 24,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            _PlayerToolButton(
+                              icon: _showLyrics
+                                  ? Icons.album_rounded
+                                  : Icons.lyrics_rounded,
+                              label: _showLyrics ? 'Artwork' : 'Lyrics',
+                              active: _showLyrics,
+                              onTap: () =>
+                                  setState(() => _showLyrics = !_showLyrics),
+                            ),
+                            _PlayerToolButton(
+                              icon: Icons.queue_music_rounded,
+                              label: 'Queue',
+                              onTap: () => showQueueSheet(context, scope),
+                            ),
+                            _PlayerToolButton(
+                              icon: Icons.bedtime_outlined,
+                              label: scope.player.sleepTimerMinutes > 0
+                                  ? '${scope.player.sleepTimerMinutes}m'
+                                  : 'Sleep',
+                              active: scope.player.sleepTimerMinutes > 0,
+                              onTap: () => showSleepTimerSheet(context, scope),
+                            ),
+                            _PlayerToolButton(
+                              icon: Icons.speed_rounded,
+                              label:
+                                  '${scope.player.player.speed.toStringAsFixed(2).replaceAll(RegExp(r'0$'), '')}x',
+                              onTap: () => showSpeedSheet(context, scope),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -210,26 +213,38 @@ class _ArtworkAndTitle extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(32, 18, 32, 8),
         child: Column(
           children: [
-            AnimatedScale(
-              scale: scope.player.playing ? 1.0 : 0.94,
-              duration: Motion.emphasized,
-              curve: Motion.emphasizedCurve,
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.55),
-                      blurRadius: 42,
-                      offset: const Offset(0, 18),
-                    ),
-                  ],
-                ),
-                child: Artwork(
-                  track: track,
-                  size: artSize,
-                  radius: 28,
-                  heroTag: 'now-playing-artwork',
+            GestureDetector(
+              onHorizontalDragEnd: (details) {
+                final velocity = details.primaryVelocity ?? 0;
+                if (velocity < -220) {
+                  HapticFeedback.lightImpact();
+                  scope.player.skipNext();
+                } else if (velocity > 220) {
+                  HapticFeedback.lightImpact();
+                  scope.player.skipPrevious();
+                }
+              },
+              child: AnimatedScale(
+                scale: scope.player.playing ? 1.0 : 0.94,
+                duration: Motion.emphasized,
+                curve: Motion.emphasizedCurve,
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(28),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        blurRadius: 42,
+                        offset: const Offset(0, 18),
+                      ),
+                    ],
+                  ),
+                  child: Artwork(
+                    track: track,
+                    size: artSize,
+                    radius: 28,
+                    heroTag: 'now-playing-artwork',
+                  ),
                 ),
               ),
             ),
@@ -341,9 +356,10 @@ class _SeekBar extends StatelessWidget {
         final position = snapshot.data ?? Duration.zero;
         final duration = player.duration ?? Duration.zero;
         final max = duration.inMilliseconds.toDouble();
-        final value = position.inMilliseconds
-            .toDouble()
-            .clamp(0.0, max <= 0 ? 1.0 : max);
+        final value = position.inMilliseconds.toDouble().clamp(
+          0.0,
+          max <= 0 ? 1.0 : max,
+        );
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
           child: Column(
@@ -351,16 +367,18 @@ class _SeekBar extends StatelessWidget {
               SliderTheme(
                 data: SliderTheme.of(context).copyWith(
                   trackHeight: 5,
-                  thumbShape:
-                      const RoundSliderThumbShape(enabledThumbRadius: 8),
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 8,
+                  ),
                 ),
                 child: Slider(
                   value: max <= 0 ? 0 : value,
                   max: max <= 0 ? 1 : max,
                   onChanged: max <= 0
                       ? null
-                      : (v) =>
-                          scope.player.seek(Duration(milliseconds: v.round())),
+                      : (v) => scope.player.seek(
+                          Duration(milliseconds: v.round()),
+                        ),
                 ),
               ),
               Padding(
@@ -377,7 +395,7 @@ class _SeekBar extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      formatDuration(duration),
+                      '-${formatDuration(duration - position)}',
                       style: TextStyle(
                         fontSize: 12.5,
                         color: scheme.onSurfaceVariant,
@@ -429,7 +447,8 @@ class _Controls extends StatelessWidget {
             stream: scope.player.player.playerStateStream,
             builder: (context, snapshot) {
               final processing = snapshot.data?.processingState;
-              final buffering = processing == ProcessingState.loading ||
+              final buffering =
+                  processing == ProcessingState.loading ||
                   processing == ProcessingState.buffering;
               return Stack(
                 alignment: Alignment.center,
@@ -582,16 +601,13 @@ Future<void> showQueueSheet(BuildContext context, AppScope scope) {
                                   alignment: Alignment.centerRight,
                                   padding: const EdgeInsets.only(right: 22),
                                   decoration: BoxDecoration(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .error
+                                    color: Theme.of(context).colorScheme.error
                                         .withValues(alpha: 0.18),
                                     borderRadius: BorderRadius.circular(18),
                                   ),
                                   child: Icon(
                                     Icons.delete_outline_rounded,
-                                    color:
-                                        Theme.of(context).colorScheme.error,
+                                    color: Theme.of(context).colorScheme.error,
                                   ),
                                 ),
                                 onDismissed: (_) =>
@@ -697,8 +713,7 @@ Future<void> showSpeedSheet(BuildContext context, AppScope scope) {
                 for (final speed in speeds)
                   ChoiceChip(
                     label: Text('${speed}x'),
-                    selected:
-                        (scope.player.player.speed - speed).abs() < 0.01,
+                    selected: (scope.player.player.speed - speed).abs() < 0.01,
                     onSelected: (_) async {
                       await scope.player.setSpeed(speed);
                       if (sheetContext.mounted) Navigator.pop(sheetContext);

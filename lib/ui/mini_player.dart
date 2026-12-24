@@ -38,7 +38,7 @@ class MiniPlayer extends StatelessWidget {
               ? const SizedBox.shrink(key: ValueKey('mini-empty'))
               : Padding(
                   key: const ValueKey('mini-player'),
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
                   child: Dismissible(
                     key: ValueKey('mini-dismiss-${track.id}'),
                     direction: DismissDirection.horizontal,
@@ -51,115 +51,119 @@ class MiniPlayer extends StatelessWidget {
                       }
                       return false;
                     },
-                    child: Material(
-                      color: scheme.surfaceContainerHigh,
-                      elevation: 0,
-                      borderRadius: BorderRadius.circular(20),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(20),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            PageRouteBuilder<void>(
-                              transitionDuration: Motion.hero,
-                              reverseTransitionDuration: Motion.standard,
-                              pageBuilder: (_, _, _) =>
-                                  PlayerScreen(scope: scope),
-                              transitionsBuilder:
-                                  (_, animation, _, child) {
-                                return FadeTransition(
-                                  opacity: CurvedAnimation(
-                                    parent: animation,
-                                    curve: Motion.easeOut,
-                                  ),
-                                  child: SlideTransition(
-                                    position: Tween<Offset>(
-                                      begin: const Offset(0, 0.06),
-                                      end: Offset.zero,
-                                    ).animate(
-                                      CurvedAnimation(
-                                        parent: animation,
-                                        curve: Motion.emphasizedCurve,
+                    child: GlassSurface(
+                      radius: 24,
+                      blur: true,
+                      tint: scheme.surfaceContainerHigh.withValues(alpha: 0.72),
+                      child: Material(
+                        color: Colors.transparent,
+                        elevation: 0,
+                        borderRadius: BorderRadius.circular(24),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(24),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              PageRouteBuilder<void>(
+                                transitionDuration: Motion.hero,
+                                reverseTransitionDuration: Motion.standard,
+                                pageBuilder: (_, _, _) =>
+                                    PlayerScreen(scope: scope),
+                                transitionsBuilder: (_, animation, _, child) {
+                                  return FadeTransition(
+                                    opacity: CurvedAnimation(
+                                      parent: animation,
+                                      curve: Motion.easeOut,
+                                    ),
+                                    child: SlideTransition(
+                                      position:
+                                          Tween<Offset>(
+                                            begin: const Offset(0, 0.06),
+                                            end: Offset.zero,
+                                          ).animate(
+                                            CurvedAnimation(
+                                              parent: animation,
+                                              curve: Motion.emphasizedCurve,
+                                            ),
+                                          ),
+                                      child: child,
+                                    ),
+                                  );
+                                },
+                              ),
+                            );
+                          },
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(10, 9, 6, 9),
+                                child: Row(
+                                  children: [
+                                    Artwork(
+                                      track: track,
+                                      size: 50,
+                                      radius: 12,
+                                      heroTag: 'now-playing-artwork',
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            track.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w800,
+                                              color: scheme.onSurface,
+                                            ),
+                                          ),
+                                          Text(
+                                            track.artist,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    child: child,
-                                  ),
-                                );
-                              },
-                            ),
-                          );
-                        },
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Padding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(10, 9, 6, 9),
-                              child: Row(
-                                children: [
-                                  Artwork(
-                                    track: track,
-                                    size: 50,
-                                    radius: 12,
-                                    heroTag: 'now-playing-artwork',
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          track.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w800,
-                                            color: scheme.onSurface,
+                                    IconButton(
+                                      tooltip: 'Lyrics',
+                                      icon: const Icon(Icons.lyrics_rounded),
+                                      onPressed: () {
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                PlayerScreen(scope: scope),
                                           ),
-                                        ),
-                                        Text(
-                                          track.artist,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            color: scheme.onSurfaceVariant,
-                                          ),
-                                        ),
-                                      ],
+                                        );
+                                      },
                                     ),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Lyrics',
-                                    icon: const Icon(Icons.lyrics_rounded),
-                                    onPressed: () {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) =>
-                                              PlayerScreen(scope: scope),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  PlayPauseButton(
-                                    playing: scope.player.playing,
-                                    size: 48,
-                                    onPressed: scope.player.togglePlay,
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Next',
-                                    icon: const Icon(
-                                      Icons.skip_next_rounded,
-                                      size: 30,
+                                    PlayPauseButton(
+                                      playing: scope.player.playing,
+                                      size: 48,
+                                      onPressed: scope.player.togglePlay,
                                     ),
-                                    onPressed: scope.player.skipNext,
-                                  ),
-                                ],
+                                    IconButton(
+                                      tooltip: 'Next',
+                                      icon: const Icon(
+                                        Icons.skip_next_rounded,
+                                        size: 30,
+                                      ),
+                                      onPressed: scope.player.skipNext,
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            _MiniProgress(scope: scope),
-                          ],
+                              _MiniProgress(scope: scope),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -187,8 +191,10 @@ class _MiniProgress extends StatelessWidget {
         final duration = scope.player.player.duration ?? Duration.zero;
         final fraction = duration.inMilliseconds <= 0
             ? 0.0
-            : (position.inMilliseconds / duration.inMilliseconds)
-                .clamp(0.0, 1.0);
+            : (position.inMilliseconds / duration.inMilliseconds).clamp(
+                0.0,
+                1.0,
+              );
         return ClipRRect(
           borderRadius: const BorderRadius.vertical(
             bottom: Radius.circular(20),

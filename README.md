@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://rafixbo.github.io/sonara/"><img alt="Live demo" src="https://img.shields.io/badge/demo-live-8B6CFF?style=flat-square"></a>
   <a href="https://github.com/rafixbo/sonara/releases"><img alt="Release" src="https://img.shields.io/github/v/release/rafixbo/sonara?style=flat-square&color=FF6B6B"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-70%20passing-34D399?style=flat-square">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-76%20passing-34D399?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20%2B%20Web-black?style=flat-square">
 </p>
@@ -18,12 +18,15 @@ account, your local MP3 library beside it, and the lowest practical
 battery drain. Audio only — no video, ever.
 
 <p align="center">
-  <img src="assets/brand/social-preview.png" alt="Sonara social preview" width="720">
+  <img src="docs/screenshots/home.png" alt="Sonara home" width="180">
+  <img src="docs/screenshots/search.png" alt="Sonara search" width="180">
+  <img src="docs/screenshots/player.png" alt="Sonara player" width="180">
+  <img src="docs/screenshots/lyrics.png" alt="Sonara synced lyrics" width="180">
 </p>
 
-> The image above is the brand/social artwork. Real app screenshots are
-> captured from the running build; where a render is used it is labelled
-> as such. Try the real thing: **[live web demo](https://rafixbo.github.io/sonara/)**
+> Real screenshots captured from the running v1.1.0 web build at a
+> phone viewport (online shelves need internet; demo tracks shown).
+> Try the real thing: **[live web demo](https://rafixbo.github.io/sonara/)**
 > or the **[Android APK](https://github.com/rafixbo/sonara/releases)**.
 
 ## Why Sonara
@@ -48,7 +51,7 @@ Full evidence, competitor matrix and source verification:
 | **Local MP3 library** | Import MP3s into the app library, ID3 title/artist/album/lyrics/cover extraction, sidecar lyrics, albums, artists, sorting, search. |
 | **NewPipe-like flow** | Home shelves, continue listening, favourites, history, playlists, play queue with reorder/swipe, play-next, shuffle, repeat, mini-player + full player. |
 | **Background playback** | Media notification with controls, lock-screen metadata, queue and seek from the system media session (Android). |
-| **Dark black flagship** | True `#000000` AMOLED base by default, dark/light/system options, six accent colours, artwork-driven ambient glow in the player. |
+| **Dark black flagship** | True `#000000` AMOLED base, Material 3 with Fluent-style glass surfaces (mini-player, floating nav, sheets), Plus Jakarta Sans typography, six accent colours, ambient player glow. |
 | **Smooth Android motion** | Material 3, edge-to-edge, hero artwork morph mini-player to full player, animated navigation, list entrances, spring sheets, play/pause morph, skeleton loading, haptics. See [docs/DESIGN.md](docs/DESIGN.md). |
 | **Lowest battery drain** | True-black UI, hardware audio decoding, no background polling or sync loops, debounced search, cached metadata/artwork/lyrics, data-saver toggle, no analytics or trackers. |
 | **Sound tools** | Equalizer presets (Android system equalizer), playback speed, skip silence, sleep timer. |
@@ -60,8 +63,8 @@ Full evidence, competitor matrix and source verification:
 
 | Source | Status in v1.0.0 | Notes |
 |---|---|---|
-| Audius | **Live** | Trending, genre shelves, search. Only tracks Audius marks with a playable signed stream are listed. |
-| Internet Archive | **Live** | Collection browse + search, item expansion to MP3 files, sample/preview filtering, best-quality dedupe. |
+| Audius | **Live** | Trending, genre shelves, search. Playback re-resolves through the official stream endpoint at play time (signed node URLs go dead — measured 33/39 vs 39/39, 2026-12-24). |
+| Internet Archive | **Live** | Collection browse + search, item expansion to MP3 files, sample/preview filtering, mobile-friendly derivative choice (128 kbps/VBR first). |
 | LRCLIB | **Live** | Synced lyrics lookup + search fallback, cached locally, graceful no-match state. |
 | Local MP3 | **Live** | Import, tags, embedded/sidecar lyrics. |
 | Radio (radio-browser) | Roadmap | Verified keyless, cut from v1 to keep MP3-plus-lyrics scope tight. |
@@ -81,8 +84,9 @@ be limited). Sonara says so in-app instead of pretending.
 - Search is debounced; lyrics, metadata and artwork are cached, so
   repeat plays are local.
 - Data-saver setting reduces artwork size and online requests.
-- Ambient player glow is a cheap solid-colour shadow, never a
-  continuously recomputed blur.
+- Ambient player glow is a static radial gradient; glass backdrop
+  blur is limited to small docked surfaces, never full-screen or
+  scrolling areas.
 
 No measured drain numbers are claimed — design choices are stated
 honestly and real-device testing is the proof.
@@ -98,11 +102,11 @@ Requires Android 7.0 (API 24) or newer.
 
 Which APK should you pick?
 
-- `sonara-v1.0.1-armeabi-v7a.apk` — 32-bit phones, including most
+- `sonara-v1.1.0-armeabi-v7a.apk` — 32-bit phones, including most
   budget/itel/Tecno/Infinix models. Smallest download.
-- `sonara-v1.0.1-arm64-v8a.apk` — most modern 64-bit phones.
-- `sonara-v1.0.1-x86_64.apk` — emulators and ChromeOS.
-- `sonara-v1.0.1-universal.apk` — every architecture in one file, if
+- `sonara-v1.1.0-arm64-v8a.apk` — most modern 64-bit phones.
+- `sonara-v1.1.0-x86_64.apk` — emulators and ChromeOS.
+- `sonara-v1.1.0-universal.apk` — every architecture in one file, if
   you are not sure. It is the largest download.
 
 If a split APK says "App not installed", try the universal APK; if
