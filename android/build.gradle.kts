@@ -27,8 +27,8 @@ tasks.register<Delete>("clean") {
 // fails AAR metadata checks with current AndroidX. Raise every
 // subproject to compileSdk 36; runtime behaviour is governed by
 // targetSdk/minSdk, which stay untouched.
-subprojects {
-    afterEvaluate {
+gradle.projectsEvaluated {
+    subprojects {
         extensions.findByName("android")?.let { androidExt ->
             val setter = androidExt.javaClass.methods.firstOrNull {
                 it.name == "setCompileSdk" && it.parameterCount == 1
