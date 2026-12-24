@@ -2,7 +2,11 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:sonara/core/format.dart';
+import 'package:sonara/core/id3.dart';
 import 'package:sonara/core/library.dart';
 import 'package:sonara/core/lyrics.dart';
 import 'package:sonara/core/models.dart';
@@ -475,6 +479,21 @@ void main() {
     test('equalizer single band and zero bands', () {
       expect(presetGainsForBands('Bass', 1), [1]);
       expect(presetGainsForBands('Bass', 0), isEmpty);
+    });
+  });
+
+  group('id3', () {
+    test('parses bundled demo mp3 tags and lyrics', () {
+      final bytes = File('assets/demo/midnight-drive.mp3').readAsBytesSync();
+      final tag = parseId3(Uint8List.fromList(bytes.sublist(0, 512 * 1024)));
+      expect(tag.title, contains('Midnight Drive'));
+      expect(tag.artist, 'Sonara Demo');
+      expect(tag.album, 'Sonara Demo Tracks');
+      expect(tag.lyrics, contains('City lights'));
+      expect(tag.pictureBytes, isNotNull);
+    });
+    test('junk bytes give empty tags', () {
+      expect(parseId3(Uint8List.fromList([1, 2, 3])).isEmpty, isTrue);
     });
   });
 }

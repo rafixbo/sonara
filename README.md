@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://rafixbo.github.io/sonara/"><img alt="Live demo" src="https://img.shields.io/badge/demo-live-8B6CFF?style=flat-square"></a>
   <a href="https://github.com/rafixbo/sonara/releases"><img alt="Release" src="https://img.shields.io/github/v/release/rafixbo/sonara?style=flat-square&color=FF6B6B"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-68%20passing-34D399?style=flat-square">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-70%20passing-34D399?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20%2B%20Web-black?style=flat-square">
 </p>

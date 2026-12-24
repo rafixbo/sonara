@@ -40,7 +40,6 @@ dependencies:
   path_provider: ^2.1.7
   shared_preferences: ^2.5.6
   http: ^1.7.0
-  audiotags: ^1.4.5
   share_plus: ^13.3.1
 
 dev_dependencies:

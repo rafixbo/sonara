@@ -6,7 +6,6 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:audiotags/audiotags.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/format.dart';
+import '../core/id3.dart';
 import '../core/lyrics.dart';
 import '../core/models.dart';
 
@@ -142,27 +142,30 @@ class LibraryService {
       }
 
       try {
-        final tag = await AudioTags.read(storedPath);
-        if (tag != null) {
-          if ((tag.title ?? '').trim().isNotEmpty) title = tag.title!.trim();
-          if ((tag.trackArtist ?? '').trim().isNotEmpty) {
-            artist = tag.trackArtist!.trim();
+        // Read only the header: tags live at the front of the file,
+        // so import stays cheap even for large MP3s.
+        final raf = await File(storedPath).open();
+        try {
+          final header = await raf.read(512 * 1024);
+          final tag = parseId3(header);
+          if (tag.title.isNotEmpty) title = tag.title;
+          if (tag.artist.isNotEmpty) artist = tag.artist;
+          album = tag.album;
+          if (lyrics.isEmpty && tag.lyrics.isNotEmpty) {
+            lyrics = tag.lyrics;
           }
-          album = (tag.album ?? '').trim();
-          if (lyrics.isEmpty && (tag.lyrics ?? '').trim().isNotEmpty) {
-            lyrics = tag.lyrics!.trim();
+          if (tag.durationMs != null && tag.durationMs! > 0) {
+            durationMs = tag.durationMs;
           }
-          if (tag.duration != null && tag.duration! > 0) {
-            durationMs = tag.duration! * 1000;
-          }
-          if (tag.pictures.isNotEmpty) {
-            final picture = tag.pictures.first;
+          if (tag.pictureBytes != null) {
             final artFile = File(
               '${libraryDir.path}/art-${DateTime.now().millisecondsSinceEpoch}.jpg',
             );
-            await artFile.writeAsBytes(picture.bytes);
+            await artFile.writeAsBytes(tag.pictureBytes!);
             artworkPath = artFile.path;
           }
+        } finally {
+          await raf.close();
         }
       } on Object catch (error) {
         debugPrint('Sonara tag read failed for ${file.name}: $error');
