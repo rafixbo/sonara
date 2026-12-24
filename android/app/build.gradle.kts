@@ -29,6 +29,17 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        // Keep every signature scheme on: some older / budget-phone
+        // installers (for example Transsion/itel) reject APKs that are
+        // signed with the v2 scheme only and report "App not installed".
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

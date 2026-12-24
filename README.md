@@ -93,7 +93,21 @@ honestly and real-device testing is the proof.
 
 Download the APK from
 [Releases](https://github.com/rafixbo/sonara/releases) and install it
-(sideload). The release APK is debug-signed; see release notes.
+(sideload). The release APKs are debug-signed; see release notes.
+Requires Android 7.0 (API 24) or newer.
+
+Which APK should you pick?
+
+- `sonara-v1.0.1-armeabi-v7a.apk` — 32-bit phones, including most
+  budget/itel/Tecno/Infinix models. Smallest download.
+- `sonara-v1.0.1-arm64-v8a.apk` — most modern 64-bit phones.
+- `sonara-v1.0.1-x86_64.apk` — emulators and ChromeOS.
+- `sonara-v1.0.1-universal.apk` — every architecture in one file, if
+  you are not sure. It is the largest download.
+
+If a split APK says "App not installed", try the universal APK; if
+that also fails, check that the phone runs Android 7.0 or newer and
+has free storage for the install.
 
 ### Web demo
 

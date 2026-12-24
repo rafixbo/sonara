@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.1 — 2026-12-24
+
+Install fix for budget/older phones (reported as "App not installed"
+on an itel phone).
+
+- APKs are now signed with v1 + v2 + v3 signature schemes instead of
+  v2 only, so older installers accept them.
+- Split-per-ABI APKs are published beside the universal APK:
+  `armeabi-v7a` (32-bit phones), `arm64-v8a` (most modern phones) and
+  `x86_64` (emulators/ChromeOS). The split APKs are much smaller than
+  the universal build, which helps low-storage phones.
+- Minimum Android version is unchanged: Android 7.0 (API 24) or newer,
+  which is the floor of the current Flutter engine.
+
 ## 1.0.0 — 2026-12-24
 
 First public release.
