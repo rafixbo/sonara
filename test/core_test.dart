@@ -632,4 +632,86 @@ void main() {
       expect(parseId3(Uint8List.fromList([1, 2, 3])).isEmpty, isTrue);
     });
   });
+
+  group('v1.2 playback/lyrics regressions', () {
+    test('archive clock lengths parse', () {
+      expect(parseArchiveLength('04:29'), 269);
+      expect(parseArchiveLength('1:02:03'), 3723);
+      expect(parseArchiveLength('269.5'), 269.5);
+      expect(parseArchiveLength(''), isNull);
+      expect(parseArchiveLength('abc'), isNull);
+    });
+    test('lyrics title cleaning strips upload noise', () {
+      expect(
+        cleanLyricsTitle('Tomar_Jonno_Nilche_Tara-Arnob[Lyrics](128k)'),
+        contains('Nilche Tara'),
+      );
+      expect(
+        cleanLyricsTitle('Adho Raat Talat Mahmood Cover (256k)'),
+        isNot(contains('256k')),
+      );
+    });
+    test('lrclib search rejects wrong song, picks scored match', () {
+      final body = jsonEncode([
+        {
+          'trackName': 'Need Somebody Else',
+          'artistName': 'Other Artist',
+          'duration': 100,
+          'syncedLyrics': '[00:01.00]wrong',
+        },
+        {
+          'trackName': 'Majhe Majhe Tobo Dekha Pai',
+          'artistName': 'Debojit Saha',
+          'duration': 240,
+          'syncedLyrics': '[00:01.00]right',
+        },
+      ]);
+      final lyrics = parseLrclibSearch(
+        body,
+        trackName: 'Majhe Majhe Tobo Dekha Pai',
+        artistName: 'Uploader Name',
+        durationSeconds: 241,
+      );
+      expect(lyrics?.plain, contains('right'));
+      final none = parseLrclibSearch(
+        body,
+        trackName: 'Completely Different Song',
+        artistName: 'Nobody',
+        durationSeconds: 999,
+      );
+      expect(none, isNull);
+    });
+    test('audius gated tracks filtered and genre is not album', () {
+      final tracks = parseAudiusTracks(
+        jsonEncode({
+          'data': [
+            {
+              'id': 'a1',
+              'title': 'Song One',
+              'genre': 'Pop',
+              'duration': 200,
+              'is_streamable': true,
+              'access': {'stream': true},
+              'stream': {'url': 'https://node/x'},
+              'user': {'name': 'Artist'},
+            },
+            {
+              'id': 'a2',
+              'title': 'Gated Song',
+              'genre': 'Pop',
+              'duration': 200,
+              'is_streamable': true,
+              'access': {'stream': false},
+              'stream': {'url': 'https://node/y'},
+              'user': {'name': 'Artist'},
+            },
+          ],
+        }),
+        host: 'https://h',
+      );
+      expect(tracks, hasLength(1));
+      expect(tracks.single.album, isEmpty);
+      expect(tracks.single.genre, 'Pop');
+    });
+  });
 }

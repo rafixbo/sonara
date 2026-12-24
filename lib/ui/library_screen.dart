@@ -271,7 +271,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           crossAxisCount: 3,
           mainAxisSpacing: 14,
           crossAxisSpacing: 14,
-          childAspectRatio: 0.72,
+          childAspectRatio: 0.60,
         ),
         itemCount: entries.length,
         itemBuilder: (context, index) {

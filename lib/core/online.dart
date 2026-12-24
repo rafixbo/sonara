@@ -25,7 +25,7 @@ class OnlineException implements Exception {
 }
 
 const String _userAgent =
-    'Sonara/1.1 (open-source MP3 player; https://github.com/rafixbo/sonara)';
+    'Sonara/1.2 (open-source MP3 player; https://github.com/rafixbo/sonara)';
 
 /// User-Agent sent with playback requests too: some content nodes
 /// reject unknown/empty agents, and an honest agent keeps Sonara
@@ -365,7 +365,7 @@ List<Track> parseArchiveMetadata(String body, {required ArchiveItem item}) {
   for (final file in byBase.values) {
     final name = file['name'] as String;
     final title = (file['title'] as String? ?? '').trim();
-    final length = double.tryParse('${file['length'] ?? ''}');
+    final length = parseArchiveLength('${file['length'] ?? ''}');
     tracks.add(
       Track(
         id: 'archive:${item.identifier}/$name',
@@ -390,7 +390,27 @@ List<Track> parseArchiveMetadata(String body, {required ArchiveItem item}) {
     );
   }
   tracks.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-  return tracks;
+  // Cap huge items (some expand to 100+ files): a phone queue of
+  // hundreds of sources is slow to load and hard to browse.
+  return tracks.take(100).toList();
+}
+
+/// Archive lengths arrive as seconds ("269.5") or clock strings
+/// ("04:29" / "1:02:03"); both must parse or durations vanish.
+double? parseArchiveLength(String raw) {
+  final value = raw.trim();
+  if (value.isEmpty) return null;
+  final plain = double.tryParse(value);
+  if (plain != null) return plain;
+  final parts = value.split(':');
+  if (parts.length < 2 || parts.length > 3) return null;
+  var seconds = 0.0;
+  for (final part in parts) {
+    final number = double.tryParse(part.trim());
+    if (number == null) return null;
+    seconds = seconds * 60 + number;
+  }
+  return seconds;
 }
 
 // ---------------------------------------------------------------------
@@ -407,31 +427,49 @@ class AudiusApi {
   final http.Client _client;
   final String host;
 
-  Uri _uri(String path, Map<String, String> params) =>
-      Uri.parse('$host$path')
-          .replace(queryParameters: {'app_name': appName, ...params});
+  static const List<String> fallbackHosts = [
+    'https://discoveryprovider2.audius.co',
+    'https://discoveryprovider3.audius.co',
+    'https://api.audius.co',
+  ];
+
+  /// One host down should not silence the catalogue: try the
+  /// primary discovery node, then fallbacks (measured equally
+  /// fast 2026-12-24).
+  Future<String> _getWithFallback(
+    String path,
+    Map<String, String> params,
+  ) async {
+    Object? lastError;
+    for (final candidate in [host, ...fallbackHosts]) {
+      if (candidate != host && fallbackHosts.contains(host)) break;
+      try {
+        final uri = Uri.parse('$candidate$path')
+            .replace(queryParameters: {'app_name': appName, ...params});
+        return await _getJson(_client, uri, 'Audius');
+      } on Object catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError ?? const OnlineException('Could not reach Audius.');
+  }
 
   Future<List<Track>> trending({String genre = '', int limit = 40}) async {
-    final body = await _getJson(
-      _client,
-      _uri('/v1/tracks/trending', {
-        'limit': '$limit',
-        if (genre.isNotEmpty) 'genre': genre,
-      }),
-      'Audius',
-    );
+    final body = await _getWithFallback('/v1/tracks/trending', {
+      'limit': '$limit',
+      if (genre.isNotEmpty) 'genre': genre,
+    });
     return parseAudiusTracks(body, host: host);
   }
 
   Future<List<Track>> search(String query, {int limit = 40}) async {
     // Try spelling variants until one returns playable tracks:
     // "Adho Raat a jodi ghum" matches nothing, "Adho Raat" does.
-    for (final variant in searchQueryVariants(query)) {
-      final body = await _getJson(
-        _client,
-        _uri('/v1/tracks/search', {'query': variant, 'limit': '$limit'}),
-        'Audius',
-      );
+    for (final variant in searchQueryVariants(query).take(4)) {
+      final body = await _getWithFallback('/v1/tracks/search', {
+        'query': variant,
+        'limit': '$limit',
+      });
       final tracks = parseAudiusTracks(body, host: host);
       if (tracks.isNotEmpty) return tracks;
     }
@@ -459,6 +497,8 @@ List<Track> parseAudiusTracks(String body, {required String host}) {
     final title = (json['title'] as String? ?? '').trim();
     if (id.isEmpty || title.isEmpty) continue;
     if (json['is_streamable'] == false) continue;
+    final access = (json['access'] as Map?)?.cast<String, Object?>();
+    if (access != null && access['stream'] == false) continue;
     // Some catalogue entries carry no playable stream (the stream
     // endpoint answers 403 for them); only list tracks Audius
     // itself marks with a stream. Playback still goes through the
@@ -476,7 +516,9 @@ List<Track> parseAudiusTracks(String body, {required String host}) {
         id: 'audius:$id',
         title: cleanTrackTitle(title),
         artist: (user?['name'] as String? ?? '').trim(),
-        album: (json['genre'] as String? ?? '').trim(),
+        // Album stays empty: storing genre here poisoned LRCLIB
+        // exact matching (album_name=Hip-Hop/Rap never matches).
+        album: '',
         source: TrackSource.online,
         uri: audiusStreamUrl(id, host: host),
         artworkUrl:

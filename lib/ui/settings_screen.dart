@@ -244,7 +244,7 @@ class SettingsScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Sonara 1.0.0',
+                            'Sonara 1.2.0',
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,

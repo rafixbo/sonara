@@ -58,8 +58,8 @@ Future<void> main() async {
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'dev.rafixbo.sonara.playback',
         androidNotificationChannelName: 'Sonara playback',
-        androidNotificationOngoing: true,
-        androidStopForegroundOnPause: true,
+        androidNotificationOngoing: false,
+        androidStopForegroundOnPause: false,
       ),
     );
     player.handler = handler;
@@ -157,17 +157,25 @@ class _ShellScreenState extends State<ShellScreen> {
           children: [
             for (var i = 0; i < pages.length; i++)
               Positioned.fill(
-                child: IgnorePointer(
-                  ignoring: _tab != i,
-                  child: AnimatedOpacity(
-                    opacity: _tab == i ? 1 : 0,
-                    duration: Motion.standard,
-                    curve: Motion.easeOut,
-                    child: AnimatedSlide(
-                      offset: _tab == i ? Offset.zero : const Offset(0.015, 0),
-                      duration: Motion.standard,
-                      curve: Motion.emphasizedCurve,
-                      child: pages[i],
+                child: ExcludeSemantics(
+                  excluding: _tab != i,
+                  child: TickerMode(
+                    enabled: _tab == i,
+                    child: IgnorePointer(
+                      ignoring: _tab != i,
+                      child: AnimatedOpacity(
+                        opacity: _tab == i ? 1 : 0,
+                        duration: Motion.standard,
+                        curve: Motion.easeOut,
+                        child: AnimatedSlide(
+                          offset: _tab == i
+                              ? Offset.zero
+                              : const Offset(0.015, 0),
+                          duration: Motion.standard,
+                          curve: Motion.emphasizedCurve,
+                          child: pages[i],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -185,7 +193,7 @@ class _ShellScreenState extends State<ShellScreen> {
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
               child: GlassSurface(
                 radius: 26,
-                blur: true,
+                blur: false,
                 child: NavigationBar(
                   selectedIndex: _tab,
                   onDestinationSelected: (index) {

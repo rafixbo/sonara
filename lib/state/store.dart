@@ -33,35 +33,36 @@ class AppSettings {
   bool dataSaver;
   double defaultSpeed;
   String equalizerPreset;
+
   /// Default Internet Archive collection shown on Home.
   String defaultCollection;
   bool skipSilence;
 
   Map<String, Object?> toJson() => {
-        'themeMode': themeMode.name,
-        'accentIndex': accentIndex,
-        'dataSaver': dataSaver,
-        'defaultSpeed': defaultSpeed,
-        'equalizerPreset': equalizerPreset,
-        'defaultCollection': defaultCollection,
-        'skipSilence': skipSilence,
-      };
+    'themeMode': themeMode.name,
+    'accentIndex': accentIndex,
+    'dataSaver': dataSaver,
+    'defaultSpeed': defaultSpeed,
+    'equalizerPreset': equalizerPreset,
+    'defaultCollection': defaultCollection,
+    'skipSilence': skipSilence,
+  };
 
   factory AppSettings.fromJson(Map<String, Object?> json) => AppSettings(
-        themeMode: AppThemeMode.values.firstWhere(
-          (m) => m.name == json['themeMode'],
-          orElse: () => AppThemeMode.black,
-        ),
-        accentIndex: (json['accentIndex'] as num?)?.toInt() ?? 0,
-        dataSaver: json['dataSaver'] as bool? ?? false,
-        defaultSpeed: (json['defaultSpeed'] as num?)?.toDouble() ?? 1.0,
-        equalizerPreset: json['equalizerPreset'] as String? ?? 'Flat',
-        defaultCollection:
-            json['defaultCollection'] as String? ??
-                json['radioCountry'] as String? ??
-                'netlabels',
-        skipSilence: json['skipSilence'] as bool? ?? false,
-      );
+    themeMode: AppThemeMode.values.firstWhere(
+      (m) => m.name == json['themeMode'],
+      orElse: () => AppThemeMode.black,
+    ),
+    accentIndex: (json['accentIndex'] as num?)?.toInt() ?? 0,
+    dataSaver: json['dataSaver'] as bool? ?? false,
+    defaultSpeed: (json['defaultSpeed'] as num?)?.toDouble() ?? 1.0,
+    equalizerPreset: json['equalizerPreset'] as String? ?? 'Flat',
+    defaultCollection:
+        json['defaultCollection'] as String? ??
+        json['radioCountry'] as String? ??
+        'netlabels',
+    skipSilence: json['skipSilence'] as bool? ?? false,
+  );
 }
 
 class AppStore extends ChangeNotifier {
@@ -83,7 +84,8 @@ class AppStore extends ChangeNotifier {
     if (libraryJson != null) {
       try {
         store.library = LibraryBackup.decode(libraryJson);
-      } on FormatException {
+      } on Object {
+        // Corrupt/partial prefs must never black-screen the app.
         store.library = LibraryBackup();
       }
     }
@@ -207,8 +209,9 @@ class AppStore extends ChangeNotifier {
 
   Future<void> toggleSubscription(Subscription subscription) async {
     if (isSubscribed(subscription.feedUrl)) {
-      library.subscriptions
-          .removeWhere((s) => s.feedUrl == subscription.feedUrl);
+      library.subscriptions.removeWhere(
+        (s) => s.feedUrl == subscription.feedUrl,
+      );
     } else {
       library.subscriptions.insert(0, subscription);
     }
@@ -232,7 +235,7 @@ class AppStore extends ChangeNotifier {
   String exportBackup() => library.encode();
 
   Future<({int tracks, int playlists, int favorites, int subscriptions})>
-      importBackup(String source) async {
+  importBackup(String source) async {
     final incoming = LibraryBackup.decode(source);
     final result = mergeBackup(library, incoming);
     await _saveLibrary();

@@ -80,20 +80,28 @@ class _LyricsBodyState extends State<LyricsBody> {
     if (oldWidget.track.id != widget.track.id) _load();
   }
 
+  int _loadGeneration = 0;
+
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
+    final trackId = widget.track.id;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final lyrics = await widget.scope.libraryService.lyricsFor(widget.track);
-      if (!mounted) return;
+      if (!mounted ||
+          generation != _loadGeneration ||
+          widget.track.id != trackId) {
+        return;
+      }
       setState(() {
         _lyrics = lyrics;
         _loading = false;
       });
     } on LyricsException catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _error = error.message;
         _loading = false;
@@ -217,6 +225,9 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
   @override
   void initState() {
     super.initState();
+    // Seed from current position so opening lyrics mid-song
+    // (even paused) highlights the right line immediately.
+    _active = widget.lyrics.activeIndexAt(widget.scope.player.player.position);
     _subscription = widget.scope.player.player.positionStream.listen((pos) {
       final index = widget.lyrics.activeIndexAt(pos);
       if (index != _active && mounted) {
@@ -297,7 +308,7 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
                 ? 1.0
                 : distance == 1
                 ? 0.52
-                : 0.30;
+                : 0.45;
             _keys.putIfAbsent(lineIndex, () => GlobalKey());
             return InkWell(
               key: _keys[lineIndex],

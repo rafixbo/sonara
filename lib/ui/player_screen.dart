@@ -15,7 +15,9 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key, required this.scope});
+  const PlayerScreen({super.key, required this.scope, this.showLyrics = false});
+
+  final bool showLyrics;
 
   final AppScope scope;
 
@@ -24,7 +26,7 @@ class PlayerScreen extends StatefulWidget {
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  bool _showLyrics = false;
+  late bool _showLyrics = widget.showLyrics;
 
   @override
   Widget build(BuildContext context) {
@@ -205,10 +207,13 @@ class _ArtworkAndTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final track = scope.player.current!;
     final scheme = Theme.of(context).colorScheme;
-    final width = MediaQuery.sizeOf(context).width;
-    final artSize = (width - 64).clamp(240.0, 380.0);
+    final size = MediaQuery.sizeOf(context);
+    // Fit small screens (360x640 itel): artwork shrinks with
+    // height instead of clipping title/heart off-screen.
+    final artSize = (size.width - 64)
+        .clamp(160.0, 380.0)
+        .clamp(160.0, size.height * 0.34);
     return SingleChildScrollView(
-      physics: const NeverScrollableScrollPhysics(),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(32, 18, 32, 8),
         child: Column(
@@ -319,14 +324,22 @@ class _ArtworkAndTitle extends StatelessWidget {
   }
 }
 
-class _SeekBar extends StatelessWidget {
+class _SeekBar extends StatefulWidget {
   const _SeekBar({required this.scope});
 
   final AppScope scope;
 
   @override
+  State<_SeekBar> createState() => _SeekBarState();
+}
+
+class _SeekBarState extends State<_SeekBar> {
+  double? _dragValue;
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final scope = widget.scope;
     final player = scope.player.player;
     if (scope.player.isLive) {
       return Padding(
@@ -372,13 +385,19 @@ class _SeekBar extends StatelessWidget {
                   ),
                 ),
                 child: Slider(
-                  value: max <= 0 ? 0 : value,
+                  value: max <= 0 ? 0 : (_dragValue ?? value),
                   max: max <= 0 ? 1 : max,
+                  // Seek once on release: seeking on every drag tick
+                  // storms the network with range requests.
                   onChanged: max <= 0
                       ? null
-                      : (v) => scope.player.seek(
-                          Duration(milliseconds: v.round()),
-                        ),
+                      : (v) => setState(() => _dragValue = v),
+                  onChangeEnd: max <= 0
+                      ? null
+                      : (v) {
+                          setState(() => _dragValue = null);
+                          scope.player.seek(Duration(milliseconds: v.round()));
+                        },
                 ),
               ),
               Padding(

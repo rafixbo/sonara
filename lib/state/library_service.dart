@@ -21,40 +21,40 @@ import '../core/models.dart';
 /// original synced lyrics). They make the player and the lyrics
 /// screen work the moment the app opens, online or offline.
 List<Track> demoTracks() => [
-      Track(
-        id: 'demo:midnight-drive',
-        title: 'Midnight Drive (Demo)',
-        artist: 'Sonara Demo',
-        album: 'Sonara Demo Tracks',
-        source: TrackSource.demo,
-        uri: 'assets/demo/midnight-drive.mp3',
-        artworkUrl: 'assets/demo/midnight-drive.png',
-        durationMs: 58143,
-        genre: 'Chill',
-      ),
-      Track(
-        id: 'demo:monsoon-morning',
-        title: 'Monsoon Morning (Demo)',
-        artist: 'Sonara Demo',
-        album: 'Sonara Demo Tracks',
-        source: TrackSource.demo,
-        uri: 'assets/demo/monsoon-morning.mp3',
-        artworkUrl: 'assets/demo/monsoon-morning.png',
-        durationMs: 53174,
-        genre: 'Acoustic',
-      ),
-      Track(
-        id: 'demo:focus-flow',
-        title: 'Focus Flow (Demo)',
-        artist: 'Sonara Demo',
-        album: 'Sonara Demo Tracks',
-        source: TrackSource.demo,
-        uri: 'assets/demo/focus-flow.mp3',
-        artworkUrl: 'assets/demo/focus-flow.png',
-        durationMs: 58000,
-        genre: 'Ambient',
-      ),
-    ];
+  Track(
+    id: 'demo:midnight-drive',
+    title: 'Midnight Drive (Demo)',
+    artist: 'Sonara Demo',
+    album: 'Sonara Demo Tracks',
+    source: TrackSource.demo,
+    uri: 'assets/demo/midnight-drive.mp3',
+    artworkUrl: 'assets/demo/midnight-drive.png',
+    durationMs: 58143,
+    genre: 'Chill',
+  ),
+  Track(
+    id: 'demo:monsoon-morning',
+    title: 'Monsoon Morning (Demo)',
+    artist: 'Sonara Demo',
+    album: 'Sonara Demo Tracks',
+    source: TrackSource.demo,
+    uri: 'assets/demo/monsoon-morning.mp3',
+    artworkUrl: 'assets/demo/monsoon-morning.png',
+    durationMs: 53174,
+    genre: 'Acoustic',
+  ),
+  Track(
+    id: 'demo:focus-flow',
+    title: 'Focus Flow (Demo)',
+    artist: 'Sonara Demo',
+    album: 'Sonara Demo Tracks',
+    source: TrackSource.demo,
+    uri: 'assets/demo/focus-flow.mp3',
+    artworkUrl: 'assets/demo/focus-flow.png',
+    durationMs: 58000,
+    genre: 'Ambient',
+  ),
+];
 
 class ImportOutcome {
   const ImportOutcome({required this.tracks, required this.skipped});
@@ -220,8 +220,13 @@ class LibraryService {
     if (cached is Map) {
       final entry = cached.cast<String, Object?>();
       final fetchedAt = DateTime.tryParse(entry['fetchedAt'] as String? ?? '');
-      final fresh = fetchedAt != null &&
-          DateTime.now().difference(fetchedAt) < const Duration(days: 30);
+      // Hits keep 30 days; misses only 1 day, so a song LRCLIB
+      // gains tomorrow is not hidden for a month.
+      final isMiss = entry['lyrics'] == null;
+      final fresh =
+          fetchedAt != null &&
+          DateTime.now().difference(fetchedAt) <
+              Duration(days: isMiss ? 1 : 30);
       if (fresh) {
         final data = entry['lyrics'];
         if (data is Map) {
@@ -234,17 +239,28 @@ class LibraryService {
     if (!allowNetwork) return const Lyrics(source: 'none');
 
     Lyrics? found;
+    final cleanTitle = cleanLyricsTitle(track.title);
+    final durationSeconds = track.durationMs != null
+        ? track.durationMs! ~/ 1000
+        : null;
     try {
       found = await _lrclib.fetch(
-        trackName: track.title,
+        trackName: cleanTitle,
         artistName: track.artist,
         albumName: track.album,
-        durationSeconds:
-            track.durationMs != null ? track.durationMs! ~/ 1000 : null,
+        durationSeconds: durationSeconds,
       );
       found ??= await _lrclib.search(
-        trackName: track.title,
+        trackName: cleanTitle,
         artistName: track.artist,
+        durationSeconds: durationSeconds,
+      );
+      // Title-only scored fallback: uploader names rarely match
+      // the real artist, but scoring rejects wrong songs.
+      found ??= await _lrclib.search(
+        trackName: cleanTitle,
+        artistName: '',
+        durationSeconds: durationSeconds,
       );
     } on LyricsException {
       rethrow;

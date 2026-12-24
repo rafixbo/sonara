@@ -40,8 +40,20 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
+  int _searchGeneration = 0;
+
   void _onChanged(String value) {
     _debounce?.cancel();
+    if (value.trim().length < 2) {
+      _searchGeneration++;
+      setState(() {
+        _query = value.trim();
+        _audius = const [];
+        _archive = const [];
+        _loading = false;
+      });
+      return;
+    }
     _debounce = Timer(const Duration(milliseconds: 450), () {
       final query = value.trim();
       setState(() => _query = query);
@@ -50,6 +62,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _search(String query) async {
+    final generation = ++_searchGeneration;
     setState(() {
       _loading = true;
       _audiusError = null;
@@ -57,22 +70,28 @@ class _SearchScreenState extends State<SearchScreen> {
     });
     final audiusFuture = widget.scope.audius
         .search(query)
-        .then((value) => _audius = value)
+        .then((value) {
+          if (generation == _searchGeneration) _audius = value;
+        })
         .catchError((Object error) {
-          _audiusError = '$error';
-          _audius = const [];
-          return const <Track>[];
+          if (generation == _searchGeneration) {
+            _audiusError = '$error';
+            _audius = const [];
+          }
         });
     final archiveFuture = widget.scope.archive
         .search(query)
-        .then((value) => _archive = value)
+        .then((value) {
+          if (generation == _searchGeneration) _archive = value;
+        })
         .catchError((Object error) {
-          _archiveError = '$error';
-          _archive = const [];
-          return const <ArchiveItem>[];
+          if (generation == _searchGeneration) {
+            _archiveError = '$error';
+            _archive = const [];
+          }
         });
     await Future.wait([audiusFuture, archiveFuture]);
-    if (mounted && _query == query) {
+    if (mounted && generation == _searchGeneration) {
       setState(() => _loading = false);
     }
   }
@@ -152,11 +171,14 @@ class _SearchScreenState extends State<SearchScreen> {
                       tooltip: 'Clear search',
                       icon: const Icon(Icons.close_rounded),
                       onPressed: () {
+                        _debounce?.cancel();
+                        _searchGeneration++;
                         _controller.clear();
                         setState(() {
                           _query = '';
                           _audius = const [];
                           _archive = const [];
+                          _loading = false;
                         });
                       },
                     ),

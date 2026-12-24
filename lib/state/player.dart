@@ -127,6 +127,25 @@ class PlayerController extends ChangeNotifier {
       audioPipeline: _supportsEqualizer
           ? AudioPipeline(androidAudioEffects: [_equalizer])
           : null,
+      // Slow-mobile tuning: start after ~0.8s buffered instead of
+      // the ~2.5s default (first sound sooner on BD mobile data),
+      // rebuffer after ~1.5s, but keep a deep max buffer to ride
+      // out dips. Measured 2026-12-24: Audius streams are 320kbps
+      // with ~3.6s median time-to-first-byte, so start threshold
+      // dominates perceived "does not play".
+      audioLoadConfiguration: const AudioLoadConfiguration(
+        androidLoadControl: AndroidLoadControl(
+          minBufferDuration: Duration(seconds: 15),
+          maxBufferDuration: Duration(seconds: 120),
+          bufferForPlaybackDuration: Duration(milliseconds: 800),
+          bufferForPlaybackAfterRebufferDuration: Duration(milliseconds: 1500),
+          backBufferDuration: Duration(seconds: 30),
+        ),
+        darwinLoadControl: DarwinLoadControl(
+          automaticallyWaitsToMinimizeStalling: false,
+          preferredForwardBufferDuration: Duration(seconds: 30),
+        ),
+      ),
     );
     _subscriptions.addAll([
       player.currentIndexStream.listen(_onIndexChanged),
@@ -137,7 +156,22 @@ class PlayerController extends ChangeNotifier {
         if (state == ProcessingState.completed) _onCompleted();
         if (state == ProcessingState.ready) {
           _cancelLoadWatchdog();
-          _retriedTrackIds.remove(current?.id);
+          // Only forgive the retry budget after real playback, not
+          // on ready: a flaky stream that reaches ready then dies
+          // must eventually skip, not retry forever.
+          final id = current?.id;
+          if (id != null) {
+            Future<void>.delayed(const Duration(seconds: 30), () {
+              if (current?.id == id && playing) {
+                _retriedTrackIds.remove(id);
+              }
+            });
+          }
+        }
+        if ((state == ProcessingState.buffering ||
+                state == ProcessingState.loading) &&
+            _wantsPlaying) {
+          _armLoadWatchdog();
         }
         notifyListeners();
       }),
@@ -175,6 +209,15 @@ class PlayerController extends ChangeNotifier {
   final Set<String> _failedTrackIds = {};
   Timer? _loadWatchdog;
   bool _recovering = false;
+  bool _recoveryPending = false;
+
+  /// The user's intent. Recovery/watchdog must never restart
+  /// playback the user paused.
+  bool _wantsPlaying = false;
+
+  /// Bumped on every user-initiated load so a slow earlier tap
+  /// cannot overwrite a later one.
+  int _generation = 0;
 
   void _setError(String message) {
     lastError = message;
@@ -210,8 +253,11 @@ class PlayerController extends ChangeNotifier {
       case TrackSource.online:
         // playbackUrlFor re-resolves Audius tracks through the
         // fresh stream endpoint; the signed node URL saved by
-        // older versions can point at a dead node.
-        return AudioSource.uri(
+        // older versions can point at a dead node. The caching
+        // source keeps downloaded audio on device, so replays,
+        // retries and seek-backs do not re-pay the redirect chain
+        // or re-download on mobile data.
+        return LockCachingAudioSource(
           Uri.parse(playbackUrlFor(track)),
           tag: tag,
           headers: const {'User-Agent': sonaraUserAgent},
@@ -219,24 +265,32 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadQueue({required bool autoplay}) async {
+  Future<void> _loadQueue({
+    required bool autoplay,
+    Duration startPosition = Duration.zero,
+  }) async {
     lastError = null;
+    final generation = ++_generation;
     try {
-      await player.setAudioSources([
-        for (final track in queue.tracks) _sourceFor(track),
-      ], initialIndex: queue.index < 0 ? 0 : queue.index);
+      await player.setAudioSources(
+        [for (final track in queue.tracks) _sourceFor(track)],
+        initialIndex: queue.index < 0 ? 0 : queue.index,
+        initialPosition: startPosition,
+      );
+      if (generation != _generation) return;
       await player.setLoopMode(
         queue.repeat == RepeatMode.one ? LoopMode.one : LoopMode.off,
       );
       handler?.queue.add([for (final t in queue.tracks) mediaItemFor(t)]);
       if (current != null) handler?.mediaItem.add(mediaItemFor(current!));
       if (autoplay) {
+        _wantsPlaying = true;
         _armLoadWatchdog();
         await player.play();
       }
     } on Object catch (error) {
       debugPrint('Sonara playback error: $error');
-      await _recoverFromFailure();
+      if (generation == _generation) await _recoverFromFailure();
     }
     notifyListeners();
   }
@@ -246,9 +300,18 @@ class PlayerController extends ChangeNotifier {
   /// of spinning forever. One timer, only while loading.
   void _armLoadWatchdog() {
     _cancelLoadWatchdog();
-    _loadWatchdog = Timer(const Duration(seconds: 30), () {
-      if (player.processingState == ProcessingState.loading ||
-          player.processingState == ProcessingState.buffering) {
+    final positionAtArm = player.position;
+    // 18s: long enough for a slow redirect chain on mobile data,
+    // short enough that a dead stream never looks like a hang.
+    // Also catches mid-track stalls (buffering, position frozen).
+    _loadWatchdog = Timer(const Duration(seconds: 18), () {
+      if (!_wantsPlaying) return;
+      final state = player.processingState;
+      final stalled =
+          (state == ProcessingState.loading ||
+              state == ProcessingState.buffering) &&
+          player.position <= positionAtArm + const Duration(seconds: 1);
+      if (stalled) {
         debugPrint('Sonara load watchdog fired for ${current?.id}');
         _recoverFromFailure();
       }
@@ -269,7 +332,12 @@ class PlayerController extends ChangeNotifier {
   /// URL, then skip to the next track that has not failed, always
   /// telling the user what happened. Never stalls silently.
   Future<void> _recoverFromFailure() async {
-    if (_recovering || queue.isEmpty) return;
+    if (queue.isEmpty || !_wantsPlaying) return;
+    if (_recovering) {
+      // Never drop a failure silently: run once more after.
+      _recoveryPending = true;
+      return;
+    }
     _recovering = true;
     _cancelLoadWatchdog();
     try {
@@ -278,20 +346,27 @@ class PlayerController extends ChangeNotifier {
       if (failed.source == TrackSource.online &&
           !_retriedTrackIds.contains(failed.id)) {
         _retriedTrackIds.add(failed.id);
-        await _loadQueue(autoplay: true);
+        final resumeAt = player.position;
+        await _loadQueue(autoplay: true, startPosition: resumeAt);
         return;
       }
       _failedTrackIds.add(failed.id);
-      final nextIndex = queue.tracks.indexWhere(
+      var nextIndex = queue.tracks.indexWhere(
         (track) => !_failedTrackIds.contains(track.id),
         queue.index + 1,
       );
+      if (nextIndex < 0) {
+        // Wrap: earlier tracks may still play.
+        nextIndex = queue.tracks.indexWhere(
+          (track) => !_failedTrackIds.contains(track.id),
+        );
+      }
       if (nextIndex >= 0) {
         _setError('Could not play "${failed.title}". Skipped to next.');
         queue = queue.jumpTo(nextIndex);
         await _loadQueue(autoplay: true);
-        if (current != null) _onTrackPlayed?.call(current!);
       } else {
+        _wantsPlaying = false;
         await player.stop();
         _setError(
           'Could not play "${failed.title}". '
@@ -301,6 +376,10 @@ class PlayerController extends ChangeNotifier {
     } finally {
       _recovering = false;
       notifyListeners();
+      if (_recoveryPending) {
+        _recoveryPending = false;
+        await _recoverFromFailure();
+      }
     }
   }
 
@@ -321,17 +400,25 @@ class PlayerController extends ChangeNotifier {
     );
     notifyListeners();
     await _loadQueue(autoplay: true);
-    if (current != null) _onTrackPlayed?.call(current!);
   }
 
   Future<void> play() async {
+    if (queue.isEmpty) return;
     lastError = null;
+    _wantsPlaying = true;
     _armLoadWatchdog();
-    await player.play();
+    try {
+      await player.play();
+    } on Object catch (error) {
+      debugPrint('Sonara play error: $error');
+      await _recoverFromFailure();
+    }
     notifyListeners();
   }
 
   Future<void> pause() async {
+    _wantsPlaying = false;
+    _cancelLoadWatchdog();
     await player.pause();
     notifyListeners();
   }
@@ -339,23 +426,42 @@ class PlayerController extends ChangeNotifier {
   Future<void> togglePlay() => playing ? pause() : play();
 
   Future<void> stop() async {
+    _wantsPlaying = false;
+    _cancelLoadWatchdog();
     cancelSleepTimer();
     await player.stop();
+    handler?.mediaItem.add(null);
     notifyListeners();
   }
 
   Future<void> seek(Duration position) async {
-    if (isLive) return;
-    await player.seek(position);
+    if (isLive || queue.isEmpty) return;
+    final duration = player.duration;
+    var target = position < Duration.zero ? Duration.zero : position;
+    if (duration != null && target > duration) target = duration;
+    try {
+      await player.seek(target);
+      if (_wantsPlaying) _armLoadWatchdog();
+    } on Object catch (error) {
+      debugPrint('Sonara seek error: $error');
+      await _recoverFromFailure();
+    }
   }
 
   Future<void> skipNext() async {
+    if (queue.isEmpty) return;
     final before = queue.index;
     queue = queue.skipNext();
     if (queue.index != before) {
-      await player.seek(Duration.zero, index: queue.index);
-      if (!playing) await player.play();
-      if (current != null) _onTrackPlayed?.call(current!);
+      _wantsPlaying = true;
+      _armLoadWatchdog();
+      try {
+        await player.seek(Duration.zero, index: queue.index);
+        if (!playing) await player.play();
+      } on Object catch (error) {
+        debugPrint('Sonara skip error: $error');
+        await _recoverFromFailure();
+      }
     }
     notifyListeners();
   }
@@ -369,18 +475,31 @@ class PlayerController extends ChangeNotifier {
     final before = queue.index;
     queue = queue.skipPrevious();
     if (queue.index != before) {
-      await player.seek(Duration.zero, index: queue.index);
-      if (!playing) await player.play();
-      if (current != null) _onTrackPlayed?.call(current!);
+      _wantsPlaying = true;
+      _armLoadWatchdog();
+      try {
+        await player.seek(Duration.zero, index: queue.index);
+        if (!playing) await player.play();
+      } on Object catch (error) {
+        debugPrint('Sonara skip error: $error');
+        await _recoverFromFailure();
+      }
     }
     notifyListeners();
   }
 
   Future<void> jumpTo(int index) async {
+    if (queue.isEmpty || index < 0 || index >= queue.tracks.length) return;
     queue = queue.jumpTo(index);
-    await player.seek(Duration.zero, index: queue.index);
-    if (!playing) await player.play();
-    if (current != null) _onTrackPlayed?.call(current!);
+    _wantsPlaying = true;
+    _armLoadWatchdog();
+    try {
+      await player.seek(Duration.zero, index: queue.index);
+      if (!playing) await player.play();
+    } on Object catch (error) {
+      debugPrint('Sonara jump error: $error');
+      await _recoverFromFailure();
+    }
     notifyListeners();
   }
 
@@ -411,7 +530,6 @@ class PlayerController extends ChangeNotifier {
     queue = queue.addToQueue(track);
     if (wasEmpty) {
       await _loadQueue(autoplay: true);
-      if (current != null) _onTrackPlayed?.call(current!);
     } else {
       await _reloadKeepingPosition();
     }
@@ -460,8 +578,11 @@ class PlayerController extends ChangeNotifier {
   void _onCompleted() {
     // just_audio advances within the concatenating source by itself;
     // completion here means the whole queue finished.
-    if (queue.repeat == RepeatMode.all && queue.tracks.isNotEmpty) {
+    if (queue.repeat == RepeatMode.all &&
+        queue.tracks.isNotEmpty &&
+        _wantsPlaying) {
       queue = queue.copyWith(index: 0);
+      _armLoadWatchdog();
       player.seek(Duration.zero, index: 0).then((_) => player.play());
     }
     notifyListeners();

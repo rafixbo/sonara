@@ -30,13 +30,18 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _trending = widget.scope.audius.trending();
+    _trending = widget.scope.audius.trending(
+      limit: widget.scope.store.settings.dataSaver ? 15 : 40,
+    );
     _archive = widget.scope.archive.browseCollection('netlabels');
   }
 
   void _refresh() {
     setState(() {
-      _trending = widget.scope.audius.trending(genre: _genre);
+      _trending = widget.scope.audius.trending(
+        genre: _genre,
+        limit: widget.scope.store.settings.dataSaver ? 15 : 40,
+      );
       _archive = widget.scope.archive.browseCollection('netlabels');
     });
   }
@@ -175,7 +180,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 onSelected: (genre) {
                   setState(() {
                     _genre = genre;
-                    _trending = scope.audius.trending(genre: genre);
+                    _trending = scope.audius.trending(
+                      genre: genre,
+                      limit: scope.store.settings.dataSaver ? 15 : 40,
+                    );
                   });
                 },
               ),
@@ -708,7 +716,7 @@ class _HeroTrending extends StatelessWidget {
                             const SizedBox(width: 14),
                             GlassSurface(
                               radius: 999,
-                              blur: true,
+                              blur: false,
                               tint: scheme.primary.withValues(alpha: 0.85),
                               child: const Padding(
                                 padding: EdgeInsets.all(14),

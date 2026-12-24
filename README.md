@@ -155,7 +155,10 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
 
 ## FAQ
 
-**Is this a YouTube player?** No. No YouTube fetching, extraction or
+**Is this a YouTube player?** No. Unofficial YouTube JSON/InnerTube
+endpoints and stream extraction are not legal/ToS-compliant, so
+Sonara does not use them; official embed playback is video-only
+and conflicts with background audio. No YouTube fetching, extraction or
 embedding, and no video anywhere. Online music is Audius + Internet
 Archive only.
 

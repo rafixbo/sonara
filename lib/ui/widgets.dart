@@ -176,14 +176,20 @@ class Artwork extends StatelessWidget {
     if (url == null || url.isEmpty) {
       child = _fallback(context);
     } else if (url.startsWith('http')) {
+      // Small tiles never need the 480px artwork: downgrade
+      // Audius artwork URLs for list rows (data + decode cost).
+      final effectiveUrl = size <= 80
+          ? url.replaceAll('480x480', '150x150')
+          : url;
       child = ClipRRect(
         borderRadius: BorderRadius.circular(radius),
         child: Image.network(
-          url,
+          effectiveUrl,
           width: size,
           height: size,
           fit: BoxFit.cover,
           cacheWidth: (size * 2).round(),
+          cacheHeight: (size * 2).round(),
           frameBuilder: (context, image, frame, wasSynchronouslyLoaded) {
             if (wasSynchronouslyLoaded || frame != null) {
               return AnimatedOpacity(
@@ -217,6 +223,7 @@ class Artwork extends StatelessWidget {
           height: size,
           fit: BoxFit.cover,
           cacheWidth: (size * 2).round(),
+          cacheHeight: (size * 2).round(),
           errorBuilder: (_, _, _) => _fallback(context),
         ),
       );
@@ -603,7 +610,7 @@ class ShelfCard extends StatelessWidget {
                       bottom: 9,
                       child: GlassSurface(
                         radius: 999,
-                        blur: true,
+                        blur: false,
                         tint: Colors.black.withValues(alpha: 0.38),
                         child: const Padding(
                           padding: EdgeInsets.all(7),

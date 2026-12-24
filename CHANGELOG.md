@@ -1,5 +1,54 @@
 # Changelog
 
+## 1.2.0 — 2026-12-24
+
+Deep audit after real-device reports that songs still did not play
+reliably. Measured live: 65/65 sampled Audius/Archive streams are
+playable, but Audius median time-to-first-byte is ~3.6s at
+320 kbps and Archive ~2.9s, so on mobile data slow starts and
+rebuffers looked like broken songs, and several paths stalled
+silently.
+
+Playback:
+- Faster first sound: Android load control starts after ~0.8s
+  buffered (was ~2.5s default) with a deep max buffer for dips.
+- Online audio is cached on device (lock-caching source), so
+  replays, retries and seek-backs do not re-download.
+- Stall watchdog on every transition (skip/jump/seek/resume) and
+  mid-track, 18s, respecting pause intent — playback the user
+  paused never restarts itself; recovery wraps the queue, keeps
+  position on retry, and never drops a failure silently.
+- Rapid-tap generation guard, seek-on-release (no seek storm),
+  clamped seeks, guarded player calls with visible errors.
+- Audius discovery-host fallback; gated tracks filtered;
+  Archive clock-string durations parse; huge items capped.
+- Background: foreground service survives pause (Transsion/itel
+  killers), notification no longer forced ongoing.
+
+Lyrics:
+- Genre is no longer sent as album (it poisoned exact matching);
+  upload titles are cleaned, LRCLIB candidates are scored by
+  title/artist/duration and wrong songs are rejected, title-only
+  scored fallback added, miss cache shortened to 1 day.
+- Honest limit: measured synced-lyrics hit rate on the listed
+  catalogue was 1/56 before this fix; LRCLIB simply lacks most
+  Audius/Bengali-upload tracks. Paste-your-own still works.
+
+UI/perf:
+- Player fits 360x640 screens; mini-player Lyrics button opens
+  lyrics; backdrop blur removed from scrolling surfaces (the
+  main scroll-jank source on budget GPUs); albums grid overflow
+  fixed; search clear/race bugs fixed; data saver now really
+  reduces trending rows and small-tile artwork; corrupt library
+  data can no longer black-screen startup; hidden tabs pause
+  tickers and leave the semantics tree.
+
+Note on YouTube JSON: unofficial InnerTube/JSON endpoints and
+stream extraction are not legal/ToS-compliant and are not used.
+The only legal YouTube routes (Data API metadata with a key, and
+official embed video playback) conflict with the no-video,
+background-audio scope, so Sonara stays on legal catalogues.
+
 ## 1.1.0 — 2026-12-24
 
 Online playback reliability fix plus a full UI redesign, after

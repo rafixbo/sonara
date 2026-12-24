@@ -53,7 +53,7 @@ class MiniPlayer extends StatelessWidget {
                     },
                     child: GlassSurface(
                       radius: 24,
-                      blur: true,
+                      blur: false,
                       tint: scheme.surfaceContainerHigh.withValues(alpha: 0.72),
                       child: Material(
                         color: Colors.transparent,
@@ -139,8 +139,10 @@ class MiniPlayer extends StatelessWidget {
                                       onPressed: () {
                                         Navigator.of(context).push(
                                           MaterialPageRoute<void>(
-                                            builder: (_) =>
-                                                PlayerScreen(scope: scope),
+                                            builder: (_) => PlayerScreen(
+                                              scope: scope,
+                                              showLyrics: true,
+                                            ),
                                           ),
                                         );
                                       },
